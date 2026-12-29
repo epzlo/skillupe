@@ -998,8 +998,27 @@
   function originTagLabel(orig) {
     const t = d();
     if (orig === "real_github_verified") return t.origRealGh;
+    if (orig === "mcp_registry_verified") return pt() ? "MCP Registry oficial" : "Official MCP Registry";
     if (orig === "local_detected") return t.origLocal;
     return t.origExample;
+  }
+
+  function compatBadgeText(b) {
+    if (b === "TODOS") return pt() ? "TODOS" : "ALL";
+    if (b === "GENÉRICO") return pt() ? "GENÉRICO" : "GENERIC";
+    return b;
+  }
+
+  function itemCompatBadges(it) {
+    if (it.compat_badges && it.compat_badges.length) return it.compat_badges;
+    const c = it.cli_compat || [];
+    if (c.indexOf("claude") !== -1 && c.indexOf("agy") !== -1 && c.indexOf("codex") !== -1 && c.indexOf("generic") !== -1) return ["TODOS"];
+    const out = [];
+    if (c.indexOf("claude") !== -1) out.push("CLAUDE");
+    if (c.indexOf("agy") !== -1) out.push("AGY");
+    if (c.indexOf("codex") !== -1) out.push("CODEX");
+    if (c.indexOf("generic") !== -1) out.push("GENÉRICO");
+    return out.length ? out : ["GENÉRICO"];
   }
 
   const DOMAIN_LABELS = {
@@ -1337,10 +1356,16 @@
             '<div class="detail-box">' +
               '<div class="row-wrap">' +
                 '<span class="meta-inline">' + uiIcon("origin", 15) + ' <strong class="mono">' + escHtml(it.repo || it.creator) + '</strong></span>' +
+                (it.source_registry ? '<span class="tag-neutral mono">' + escHtml(it.source_registry) + '</span>' : '') +
                 (it.license ? '<span class="tag-neutral mono">' + escHtml(it.license) + '</span>' : '') +
+                (it.description_from_metadata ? '<span class="tag-wait">' + escHtml(pt() ? "Resumo gerado por metadados" : "Summary from metadata") + '</span>' : '') +
                 '<a class="origin-link" href="' + escHtml(it.repo_url) + '" target="_blank" rel="noopener noreferrer">' + escHtml(it.repo_url) + '</a>' +
               '</div>' +
-              '<div class="row-wrap">' + it.cli_compat.map(function (c) { return '<span class="cli-chip">' + escHtml(cliNames[c] || c) + '</span>'; }).join("") + '</div>' +
+              '<div class="row-wrap">' +
+                itemCompatBadges(it).map(function (b) { return '<span class="cli-chip">' + escHtml(compatBadgeText(b)) + '</span>'; }).join("") +
+                (it.compat_confidence !== null && it.compat_confidence !== undefined ? '<span class="tag-neutral mono">' + escHtml((pt() ? "Compat.: " : "Compat.: ") + Math.round(it.compat_confidence * 100) + "%") + '</span>' : '') +
+              '</div>' +
+              (it.compat_evidence && it.compat_evidence.length ? '<div class="evidence-list">' + it.compat_evidence.map(function (ev) { return '<span class="tag-neutral mono">' + escHtml(ev) + '</span>'; }).join("") + '</div>' : '') +
             '</div>' +
             (it.prerequisites && it.prerequisites.length ? '<div class="detail-box"><strong>' + escHtml(pt() ? "Pré-requisitos" : "Prerequisites") + '</strong>' + it.prerequisites.map(function (pr) { return '<span>• ' + escHtml(pr) + '</span>'; }).join("") + '</div>' : '') +
             (it.risk_flags && it.risk_flags.length ? '<div class="detail-box"><div class="row-wrap"><img src="assets/branding/skillupe-penguin-04.png" alt="" aria-hidden="true" width="32" height="32" class="mascot-inline" /><strong style="display:inline-flex;align-items:center;gap:6px;">' + uiIcon("quarantine", 16) + ' ' + escHtml(pt() ? "Alertas de risco" : "Risk alerts") + '</strong></div>' + it.risk_flags.map(function (r) { return '<span>• ' + escHtml(r) + '</span>'; }).join("") + '</div>' : '') +
@@ -1419,15 +1444,23 @@
 
       const tabTitle = state.view === "home" ? t.expLeadTitle : ({ skills: t.navSkills, plugins: t.navPlugins, mods: t.navMods, connectors: t.navConnectors }[state.view] || state.view);
       const snap = state.snapshotMeta;
+      const totSkills = catList.filter(function (x) { return x.tab === "skills"; }).length;
+      const totPlugins = catList.filter(function (x) { return x.tab === "plugins"; }).length;
+      const totMods = catList.filter(function (x) { return x.tab === "mods"; }).length;
+      const totConn = catList.filter(function (x) { return x.tab === "connectors"; }).length;
+      const netLbl = (state.updater && state.updater.network_mode === "offline")
+        ? "Offline"
+        : ((state.updater && state.updater.network_mode === "rate_limit") ? "Rate limit" : (pt() ? "Pronto offline" : "Offline-ready"));
       const srcLbl = snap && snap.delivery_source === "cache_local"
         ? (pt() ? "Cache local" : "Local cache")
-        : (pt() ? "Embutido offline" : "Bundled offline");
+        : (pt() ? "Catálogo embutido v" + (snap ? snap.manifest.schema_version : "2.2") : "Bundled catalog v" + (snap ? snap.manifest.schema_version : "2.2"));
       const snapBar = snap
-        ? '<div class="snap-strip">' +
+        ? '<div class="snap-strip" id="catalogSummaryStrip">' +
             '<span class="tag-ok">' + uiIcon("verified", 14) + ' Snapshot SHA-256 OK</span>' +
-            '<span class="tag-neutral">' + escHtml(srcLbl) + '</span>' +
+            '<span class="tag-pack">' + escHtml(fmtNum(catList.length) + (pt() ? ' total' : ' total')) + '</span>' +
+            '<span class="tag-neutral">' + escHtml(fmtNum(totSkills) + ' Skills · ' + fmtNum(totPlugins) + ' Plugins · ' + fmtNum(totMods) + ' Mods · ' + fmtNum(totConn) + (pt() ? ' Conectores/MCP' : ' Connectors/MCP')) + '</span>' +
+            '<span class="tag-neutral">' + escHtml(srcLbl + ' · ' + netLbl) + '</span>' +
             '<span class="mono muted-note">' + escHtml(snap.manifest.generated_at_utc) + '</span>' +
-            '<span class="tag-neutral">' + escHtml(fmtNum(snap.manifest.counts.skills_indexed) + ' skills · ' + fmtNum(snap.manifest.counts.repositories_scanned) + ' repos') + '</span>' +
             (snap.fallback_reason ? '<span class="tag-wait">' + escHtml(snap.fallback_reason) + '</span>' : '') +
             '<details class="roots-details" style="margin:0;"><summary style="min-height:28px;">' + escHtml(pt() ? 'Cobertura, exclusões e lacunas' : 'Coverage, exclusions & gaps') + '</summary>' +
               '<p style="margin:4px 0;"><strong>Method:</strong> <span class="mono">' + escHtml(snap.manifest.method_version + ' (' + snap.manifest.mode + ')') + '</span> · <strong>SHA-256:</strong> <span class="mono">' + escHtml(snap.manifest.sha256.slice(0, 16)) + '...</span></p>' +
@@ -1482,6 +1515,9 @@
               const rawDesc = pt() ? it.short_desc_pt : it.short_desc_en;
               const shortDesc = rawDesc.length > 88 ? rawDesc.slice(0, 85).trim() + "..." : rawDesc;
               const dom = it.domain_category || "uncategorized";
+              const badgesHtml = itemCompatBadges(it).slice(0, 2).map(function (b) {
+                return '<span class="tag-neutral mono">' + escHtml(compatBadgeText(b)) + '</span>';
+              }).join("");
               return '<button type="button" class="catalog-card' + (it.quarantine_required || (it.risk_flags && it.risk_flags.length) ? ' is-risk' : '') + ' js-open-cat" data-id="' + escHtml(it.id) + '">' +
                 '<div class="node-head" style="width:100%;align-items:center;">' +
                   '<span class="card-icon-lg" aria-hidden="true">' + uiIcon(iconKind, 22) + '</span>' +
@@ -1492,7 +1528,8 @@
                 '</div>' +
                 '<span style="font-size:12.5px;color:var(--text-primary);">' + escHtml(shortDesc) + '</span>' +
                 '<div class="row-wrap">' +
-                  '<span class="meta-inline">' + (it.data_origin === "real_github_verified" ? uiIcon("verified", 13) : uiIcon("origin", 13)) + ' ' + escHtml(originTagLabel(it.data_origin)) + '</span>' +
+                  badgesHtml +
+                  '<span class="meta-inline">' + (it.data_origin === "real_github_verified" || it.data_origin === "mcp_registry_verified" ? uiIcon("verified", 13) : uiIcon("origin", 13)) + ' ' + escHtml(originTagLabel(it.data_origin)) + '</span>' +
                   (it.github_stars ? '<span class="meta-inline mono">' + uiIcon("star", 13) + ' ' + fmtNum(it.github_stars) + '</span>' : '') +
                 '</div>' +
               '</button>';

@@ -170,25 +170,11 @@ fn set_sandbox_network_mode(mode: String) -> updater::UpdaterOverview {
     updater::set_network_mode(&sandbox_dir(), &mode)
 }
 
-fn bundled_snapshot_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .map(|p| p.join("snapshot-demo"))
-        .unwrap_or_else(|| PathBuf::from("snapshot-demo"))
-}
-
 #[tauri::command]
 fn get_catalog_snapshot() -> Result<snapshot::LoadedSnapshot, String> {
     let inv = scanner::scan_default_inventory();
     let cache = cache_dir_with_legacy_fallback("snapshot");
-    let bundled = bundled_snapshot_dir();
-    let mut loaded = snapshot::load_snapshot_with_fallback(&cache, &bundled, &inv.entries)?;
-    // Mantem itens base de Mods/Conectores/exemplo de substituicao sem duplicar skills ja trazidas pelo snapshot
-    for base in catalog::build_stage4_catalog(&inv.entries) {
-        if !loaded.items.iter().any(|x| x.name.eq_ignore_ascii_case(&base.name) && x.tab == base.tab) {
-            loaded.items.push(base);
-        }
-    }
+    let loaded = snapshot::load_snapshot_smart(&cache, &inv.entries)?;
     Ok(loaded)
 }
 
@@ -196,13 +182,7 @@ fn get_catalog_snapshot() -> Result<snapshot::LoadedSnapshot, String> {
 fn get_stage4_catalog() -> Vec<catalog::CatalogItem> {
     let inv = scanner::scan_default_inventory();
     let cache = cache_dir_with_legacy_fallback("snapshot");
-    let bundled = bundled_snapshot_dir();
-    if let Ok(mut loaded) = snapshot::load_snapshot_with_fallback(&cache, &bundled, &inv.entries) {
-        for base in catalog::build_stage4_catalog(&inv.entries) {
-            if !loaded.items.iter().any(|x| x.name.eq_ignore_ascii_case(&base.name) && x.tab == base.tab) {
-                loaded.items.push(base);
-            }
-        }
+    if let Ok(loaded) = snapshot::load_snapshot_smart(&cache, &inv.entries) {
         return loaded.items;
     }
     catalog::build_stage4_catalog(&inv.entries)

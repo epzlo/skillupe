@@ -5,15 +5,28 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Cursor};
 use std::path::Path;
 use std::time::Instant;
+
+const EMBEDDED_MANIFEST_JSON: &str = include_str!("../../snapshot-bundled/manifest.json");
+const EMBEDDED_CATALOG_GZ: &[u8] = include_bytes!("../../snapshot-bundled/catalog.jsonl.gz");
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SnapshotCounts {
     pub repositories_scanned: usize,
     pub skills_indexed: usize,
+    #[serde(default)]
+    pub skills_count: usize,
+    #[serde(default)]
+    pub plugins_count: usize,
+    #[serde(default)]
+    pub mods_count: usize,
+    #[serde(default)]
+    pub connectors_count: usize,
     pub risk_flagged: usize,
+    #[serde(default)]
+    pub uncategorized: usize,
     #[serde(default)]
     pub homonym_distinct_groups: usize,
 }
@@ -92,6 +105,20 @@ struct RawSnapshotEntry {
     #[serde(default)]
     classification_evidence: Vec<String>,
     cli_compat: Vec<String>,
+    #[serde(default)]
+    compat_badges: Vec<String>,
+    #[serde(default)]
+    compat_evidence: Vec<String>,
+    #[serde(default)]
+    compat_confidence: Option<f64>,
+    #[serde(default)]
+    description_from_metadata: bool,
+    #[serde(default)]
+    source_registry: Option<String>,
+    #[serde(default)]
+    safe_guide_pt: Option<String>,
+    #[serde(default)]
+    safe_guide_en: Option<String>,
     github_stars: Option<u64>,
     #[serde(default)]
     github_forks: Option<u64>,
@@ -126,27 +153,30 @@ pub struct LoadedSnapshot {
     pub items: Vec<CatalogItem>,
 }
 
-pub fn sha256_file_hex(path: &Path) -> Result<String, String> {
-    let bytes = fs::read(path).map_err(|e| format!("Falha ao ler arquivo para checksum: {e}"))?;
+pub fn sha256_bytes_hex(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
-    hasher.update(&bytes);
+    hasher.update(bytes);
     let digest = hasher.finalize();
-    Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
+    digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-pub fn load_snapshot_from_dir(
-    snapshot_dir: &Path,
+pub fn sha256_file_hex(path: &Path) -> Result<String, String> {
+    let bytes = fs::read(path).map_err(|e| format!("Falha ao ler arquivo para checksum: {e}"))?;
+    Ok(sha256_bytes_hex(&bytes))
+}
+
+fn parse_snapshot_bytes(
+    raw_man: &str,
+    gz_bytes: &[u8],
+    source_label: &str,
+    delivery_source: &str,
     local_inventory: &[SkillEntry],
 ) -> Result<LoadedSnapshot, String> {
     let start = Instant::now();
-    let man_path = snapshot_dir.join("manifest.json");
-    let raw_man = fs::read_to_string(&man_path)
-        .map_err(|e| format!("Falha ao ler manifest.json do snapshot: {e}"))?;
-    let manifest: SnapshotManifest = serde_json::from_str(&raw_man)
+    let manifest: SnapshotManifest = serde_json::from_str(raw_man)
         .map_err(|e| format!("manifest.json invalido: {e}"))?;
 
-    let cat_path = snapshot_dir.join(&manifest.catalog_file);
-    let actual_sha = sha256_file_hex(&cat_path)?;
+    let actual_sha = sha256_bytes_hex(gz_bytes);
     if actual_sha != manifest.sha256 {
         return Err(format!(
             "Checksum SHA-256 invalido para {}: esperado {}, obtido {}.",
@@ -154,9 +184,7 @@ pub fn load_snapshot_from_dir(
         ));
     }
 
-    let file = fs::File::open(&cat_path)
-        .map_err(|e| format!("Falha ao abrir {}: {e}", manifest.catalog_file))?;
-    let reader = BufReader::new(GzDecoder::new(file));
+    let reader = BufReader::new(GzDecoder::new(Cursor::new(gz_bytes)));
 
     let has_local = |needle: &str| {
         local_inventory
@@ -178,13 +206,13 @@ pub fn load_snapshot_from_dir(
         let relation_reason_pt = if installed {
             "Ja instalada localmente; recomendada para manter alinhamento com origem publica."
         } else {
-            "Soma nova capacidade publica verificada do snapshot GitHub."
+            "Soma nova capacidade publica verificada do catalogo."
         }
         .to_string();
         let relation_reason_en = if installed {
             "Already installed locally; recommended to stay aligned with public origin."
         } else {
-            "Adds verified public capability from the GitHub snapshot."
+            "Adds verified public capability from the catalog."
         }
         .to_string();
 
@@ -224,6 +252,11 @@ pub fn load_snapshot_from_dir(
             relation_reason_pt,
             relation_reason_en,
             cli_compat: r.cli_compat,
+            compat_badges: r.compat_badges,
+            compat_evidence: r.compat_evidence,
+            compat_confidence: r.compat_confidence,
+            description_from_metadata: r.description_from_metadata,
+            source_registry: r.source_registry,
             github_stars: r.github_stars,
             github_forks: r.github_forks,
             github_contributors: r.github_contributors,
@@ -238,8 +271,8 @@ pub fn load_snapshot_from_dir(
             quarantine_required,
             homonym_distinct_count: r.homonym_distinct_count,
             forks_grouped: r.forks_grouped,
-            safe_guide_pt: None,
-            safe_guide_en: None,
+            safe_guide_pt: r.safe_guide_pt,
+            safe_guide_en: r.safe_guide_en,
             score,
         });
     }
@@ -260,13 +293,84 @@ pub fn load_snapshot_from_dir(
     Ok(LoadedSnapshot {
         ok: true,
         checksum_verified: true,
-        source_dir: snapshot_dir.to_string_lossy().to_string(),
-        delivery_source: "direct".to_string(),
+        source_dir: source_label.to_string(),
+        delivery_source: delivery_source.to_string(),
         fallback_reason: None,
         load_ms: start.elapsed().as_millis(),
         manifest,
         items,
     })
+}
+
+pub fn load_embedded_bundled_snapshot(local_inventory: &[SkillEntry]) -> Result<LoadedSnapshot, String> {
+    parse_snapshot_bytes(
+        EMBEDDED_MANIFEST_JSON,
+        EMBEDDED_CATALOG_GZ,
+        "embedded://snapshot-bundled",
+        "bundled_embedded",
+        local_inventory,
+    )
+}
+
+pub fn load_snapshot_from_dir(
+    snapshot_dir: &Path,
+    local_inventory: &[SkillEntry],
+) -> Result<LoadedSnapshot, String> {
+    let man_path = snapshot_dir.join("manifest.json");
+    let raw_man = fs::read_to_string(&man_path)
+        .map_err(|e| format!("Falha ao ler manifest.json do snapshot: {e}"))?;
+    let manifest: SnapshotManifest = serde_json::from_str(&raw_man)
+        .map_err(|e| format!("manifest.json invalido: {e}"))?;
+    let cat_path = snapshot_dir.join(&manifest.catalog_file);
+    let gz_bytes = fs::read(&cat_path)
+        .map_err(|e| format!("Falha ao ler {}: {e}", manifest.catalog_file))?;
+    parse_snapshot_bytes(
+        &raw_man,
+        &gz_bytes,
+        &snapshot_dir.to_string_lossy(),
+        "direct",
+        local_inventory,
+    )
+}
+
+fn schema_ver_tuple(v: &str) -> (u32, u32) {
+    let mut parts = v.split('.');
+    let maj = parts.next().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+    let min = parts.next().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+    (maj, min)
+}
+
+/// Carregamento padrao inteligente: compara cache local vs snapshot amplo embutido no binario.
+/// So prefere cache_local se tiver checksum valido E schema/data iguais ou mais novos que o embutido.
+pub fn load_snapshot_smart(
+    cache_dir: &Path,
+    local_inventory: &[SkillEntry],
+) -> Result<LoadedSnapshot, String> {
+    let mut embedded = load_embedded_bundled_snapshot(local_inventory)?;
+    if cache_dir.join("manifest.json").is_file() {
+        match load_snapshot_from_dir(cache_dir, local_inventory) {
+            Ok(mut cached) => {
+                let c_ver = schema_ver_tuple(&cached.manifest.schema_version);
+                let e_ver = schema_ver_tuple(&embedded.manifest.schema_version);
+                if c_ver > e_ver || (c_ver == e_ver && cached.manifest.generated_at_utc >= embedded.manifest.generated_at_utc) {
+                    cached.delivery_source = "cache_local".to_string();
+                    return Ok(cached);
+                }
+                embedded.fallback_reason = Some(format!(
+                    "Cache local antigo (schema {}, {}) substituido pelo catalogo embutido mais novo (schema {}).",
+                    cached.manifest.schema_version,
+                    cached.manifest.generated_at_utc,
+                    embedded.manifest.schema_version
+                ));
+                return Ok(embedded);
+            }
+            Err(cache_err) => {
+                embedded.fallback_reason = Some(format!("Cache local rejeitado: {cache_err}"));
+                return Ok(embedded);
+            }
+        }
+    }
+    Ok(embedded)
 }
 
 /// Estrategia hibrida de entrega: prioriza cache local validado (asset baixado/atualizado)
@@ -449,5 +553,32 @@ mod tests {
         assert_eq!(loaded.delivery_source, "bundled_fallback");
         assert!(loaded.fallback_reason.unwrap_or_default().contains("Checksum SHA-256 invalido"));
         assert_eq!(loaded.items.len(), 2);
+    }
+
+    #[test]
+    fn test_embedded_bundled_snapshot_loads_large_ecosystem_by_default() {
+        let loaded = load_embedded_bundled_snapshot(&[]).unwrap();
+        assert!(loaded.ok);
+        assert!(loaded.checksum_verified);
+        assert_eq!(loaded.delivery_source, "bundled_embedded");
+        assert!(loaded.items.len() >= 7000);
+        assert!(loaded.manifest.counts.skills_count >= 6000);
+        assert!(loaded.manifest.counts.plugins_count >= 500);
+        assert!(loaded.manifest.counts.mods_count >= 50);
+        assert!(loaded.manifest.counts.connectors_count >= 200);
+    }
+
+    #[test]
+    fn test_smart_loader_overrides_stale_v1_cache_with_newer_embedded() {
+        let cache = TempDir::new().unwrap();
+        write_fixture_snapshot(cache.path(), false);
+        let man_p = cache.path().join("manifest.json");
+        let raw = fs::read_to_string(&man_p).unwrap().replace("\"2.0\"", "\"1.0\"");
+        fs::write(&man_p, raw).unwrap();
+
+        let loaded = load_snapshot_smart(cache.path(), &[]).unwrap();
+        assert_eq!(loaded.delivery_source, "bundled_embedded");
+        assert!(loaded.items.len() >= 7000);
+        assert!(loaded.fallback_reason.unwrap_or_default().contains("Cache local antigo"));
     }
 }

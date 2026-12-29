@@ -119,6 +119,54 @@ class TestClassifierV2(unittest.TestCase):
         self.assertEqual(res["domain_category"], "devops-cloud")
         self.assertNotIn("data-analytics", res["secondary_categories"])
 
+    def test_compatibility_badges_require_evidence(self):
+        # Plugin exclusivo do Claude Code NAO pode receber TODOS
+        c_pl = cl.infer_cli_compatibility(
+            item_type="plugin",
+            path="plugins/x/.claude-plugin/plugin.json",
+            frontmatter={"name": "my-plugin"},
+            repo_topics=["claude-code"],
+            description="Claude Code plugin.",
+        )
+        self.assertEqual(c_pl["compat_badges"], ["CLAUDE"])
+        self.assertNotIn("TODOS", c_pl["compat_badges"])
+
+        # Conector MCP aberto recebe TODOS com evidencia do protocolo MCP
+        c_mcp = cl.infer_cli_compatibility(
+            item_type="connector",
+            path="mcp.json",
+            frontmatter={"name": "io.github.org/mcp-srv"},
+            repo_topics=["mcp"],
+            description="MCP server",
+            data_origin="mcp_registry_verified",
+        )
+        self.assertEqual(c_mcp["compat_badges"], ["TODOS"])
+        self.assertTrue(any("mcp" in e for e in c_mcp["compat_evidence"]))
+
+        # Skill em caminho exclusivo .codex/ recebe apenas CODEX
+        c_codex = cl.infer_cli_compatibility(
+            item_type="skill",
+            path=".codex/skills/my-skill/SKILL.md",
+            frontmatter={"name": "my-skill"},
+            repo_topics=[],
+            description="Codex skill",
+        )
+        self.assertEqual(c_codex["compat_badges"], ["CODEX"])
+
+    def test_metadata_summary_for_missing_description(self):
+        pt, en, from_meta = cl.build_metadata_summary({
+            "item_type": "skill",
+            "repo": "owner/repo",
+            "path": "skills/foo/SKILL.md",
+            "license": "MIT",
+            "tags": ["sql", "postgres"],
+            "frontmatter": {"name": "foo"},
+            "description": "",
+        })
+        self.assertTrue(from_meta)
+        self.assertIn("owner/repo", pt)
+        self.assertIn("MIT", en)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -285,3 +285,179 @@ def classify_catalog_item(
         "classification_source": "deterministic_rules",
         "classification_evidence": cat_evidence[best_cat][:6],
     }
+
+
+def build_metadata_summary(item: dict) -> tuple[str, str, bool]:
+    """Gera resumo factual estritamente a partir de metadados reais quando falta descricao util."""
+    fm = item.get("frontmatter") or {}
+    raw_desc = str(fm.get("description") or item.get("description") or "").strip()
+    if len(raw_desc) >= 15 and not raw_desc.lower().startswith("skill publica extraida de"):
+        return raw_desc[:180], raw_desc[:180], False
+
+    itype = item.get("item_type") or "skill"
+    repo = item.get("repo") or item.get("creator") or "repositorio publico"
+    path = item.get("path") or ""
+    lic = item.get("license")
+    tags = item.get("tags") or []
+    parts_pt = [f"{itype.capitalize()} em {repo}"]
+    parts_en = [f"{itype.capitalize()} from {repo}"]
+    if path and path not in ("SKILL.md", "README.md", "mcp.json"):
+        parts_pt.append(f"caminho {path}")
+        parts_en.append(f"path {path}")
+    if tags:
+        tstr = ", ".join(tags[:3])
+        parts_pt.append(f"tags: {tstr}")
+        parts_en.append(f"tags: {tstr}")
+    if lic:
+        parts_pt.append(f"licenca {lic}")
+        parts_en.append(f"license {lic}")
+    pt_txt = ("Resumo por metadados: " + "; ".join(parts_pt) + ".")[:180]
+    en_txt = ("Metadata summary: " + "; ".join(parts_en) + ".")[:180]
+    return pt_txt, en_txt, True
+
+
+def infer_cli_compatibility(
+    item_type: str,
+    path: str,
+    frontmatter: dict | None = None,
+    repo_topics: list[str] | None = None,
+    description: str = "",
+    data_origin: str = "",
+) -> dict:
+    """
+    Infere compatibilidade por CLI com evidencia verificavel (nunca chute).
+    Regras:
+      - TODOS somente quando houver evidencia de protocolo aberto MCP ou formato padrao SKILL.md
+        sem acoplamento exclusivo a um unico CLI.
+      - CLAUDE, AGY, CODEX e GENERICO exigem evidencia explicita de formato, manifesto, caminho ou metadados.
+    """
+    fm = frontmatter or {}
+    low_path = (path or "").lower()
+    topics = {str(t).lower() for t in (repo_topics or [])}
+    blob = " ".join([
+        low_path,
+        " ".join(topics),
+        (description or "").lower(),
+        str(fm.get("compatibility") or "").lower(),
+        str(fm.get("name") or "").lower(),
+    ])
+
+    clis: set[str] = set()
+    ev: list[str] = []
+
+    # 1. Conector MCP: protocolo aberto suportado pelos 3 CLIs principais + clientes MCP
+    if item_type == "connector":
+        clis.update({"claude", "agy", "codex", "generic"})
+        ev.append("protocol:mcp-open-standard")
+        if data_origin == "mcp_registry_verified":
+            ev.append("source:registry.modelcontextprotocol.io")
+        return {
+            "cli_compat": ["claude", "agy", "codex", "generic"],
+            "compat_badges": ["TODOS"],
+            "compat_evidence": ev,
+            "compat_confidence": 0.92,
+        }
+
+    # 2. Plugin com manifesto especifico do Claude Code (.claude-plugin/plugin.json)
+    if item_type == "plugin" or low_path.endswith(".claude-plugin/plugin.json") or ".claude-plugin/" in low_path:
+        clis.add("claude")
+        ev.append("manifest:.claude-plugin/plugin.json")
+        if "antigravity" in blob or "gemini-cli" in blob:
+            clis.add("agy")
+            ev.append("meta:antigravity")
+        if "codex" in blob or "openai-codex" in blob:
+            clis.add("codex")
+            ev.append("meta:codex")
+        badges = _badges_from_clis(clis)
+        return {
+            "cli_compat": sorted(clis),
+            "compat_badges": badges,
+            "compat_evidence": ev,
+            "compat_confidence": 0.95,
+        }
+
+    # 3. Mod de CLI (sem formato padrao; exige evidencia explicita do CLI alvo)
+    if item_type == "mod":
+        if any(k in blob for k in ("claude", "claude-code")):
+            clis.add("claude")
+            ev.append("meta:claude-code-mod")
+        if any(k in blob for k in ("codex", "codex-cli")):
+            clis.add("codex")
+            ev.append("meta:codex-mod")
+        if any(k in blob for k in ("antigravity", "agy", "gemini-cli")):
+            clis.add("agy")
+            ev.append("meta:antigravity-mod")
+        if not clis:
+            clis.add("generic")
+            ev.append("meta:unspecified-cli-mod")
+            conf = 0.40
+        else:
+            conf = 0.80
+        return {
+            "cli_compat": sorted(clis),
+            "compat_badges": _badges_from_clis(clis),
+            "compat_evidence": ev,
+            "compat_confidence": conf,
+        }
+
+    # 4. Skill (SKILL.md)
+    is_standard_skill_md = low_path.endswith("skill.md") and bool(fm.get("name"))
+    has_claude_only_path = "/.claude/" in ("/" + low_path) or low_path.startswith(".claude/")
+    has_codex_only_path = "/.codex/" in ("/" + low_path) or low_path.startswith(".codex/")
+    has_agy_only_path = "/.gemini/" in ("/" + low_path) or "/.antigravity/" in ("/" + low_path)
+
+    explicit_claude = has_claude_only_path or any(k in blob for k in ("claude-code", "claude-skills", "claude"))
+    explicit_codex = has_codex_only_path or any(k in blob for k in ("codex", "openai-codex"))
+    explicit_agy = has_agy_only_path or any(k in blob for k in ("antigravity", "gemini-cli", "agy"))
+
+    if explicit_claude:
+        clis.add("claude")
+        ev.append("path:.claude/" if has_claude_only_path else "meta:claude")
+    if explicit_codex:
+        clis.add("codex")
+        ev.append("path:.codex/" if has_codex_only_path else "meta:codex")
+    if explicit_agy:
+        clis.add("agy")
+        ev.append("path:.gemini/" if has_agy_only_path else "meta:antigravity")
+
+    # Formato padrao aberto agentskills.io (SKILL.md com frontmatter YAML valido)
+    # Sem acoplamento exclusivo a .claude/ ou .codex/ de ferramenta proprietaria
+    if is_standard_skill_md and not (has_claude_only_path or has_codex_only_path or has_agy_only_path):
+        clis.add("generic")
+        ev.append("format:agentskills.io-SKILL.md")
+        # Se tem formato padrao aberto e evidencia multi-CLI (ou nenhuma restricao exclusiva a um CLI)
+        if not (explicit_claude and not explicit_codex and not explicit_agy and "claude-code-plugin" in topics):
+            if "agent-skills" in topics or (explicit_claude and explicit_codex) or (len(clis) >= 2 and not has_claude_only_path):
+                clis.update({"claude", "agy", "codex", "generic"})
+                ev.append("standard:cross-cli-agent-skills")
+
+    if not clis:
+        clis.add("generic")
+        ev.append("fallback:generic-unverified")
+        conf = 0.40
+    elif len(clis) == 4:
+        conf = 0.88 if "standard:cross-cli-agent-skills" in ev else 0.82
+    else:
+        conf = 0.85
+
+    return {
+        "cli_compat": sorted(clis),
+        "compat_badges": _badges_from_clis(clis),
+        "compat_evidence": ev[:5],
+        "compat_confidence": conf,
+    }
+
+
+def _badges_from_clis(clis: set[str]) -> list[str]:
+    if {"claude", "agy", "codex", "generic"}.issubset(clis):
+        return ["TODOS"]
+    out = []
+    if "claude" in clis:
+        out.append("CLAUDE")
+    if "agy" in clis:
+        out.append("AGY")
+    if "codex" in clis:
+        out.append("CODEX")
+    if "generic" in clis:
+        out.append("GENÉRICO")
+    return out or ["GENÉRICO"]
