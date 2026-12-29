@@ -19,15 +19,18 @@ Caracteristicas:
 """
 import argparse
 import base64
+import concurrent.futures
 import datetime
 import gzip
 import hashlib
+import io
 import json
 import math
 import os
 import re
 import subprocess
 import sys
+import tarfile
 import time
 import urllib.error
 import urllib.parse
@@ -175,25 +178,33 @@ class GitHubClient:
             with urllib.request.urlopen(req, timeout=20) as resp:
                 self.requests_made += 1
                 hdrs = dict(resp.headers.items())
+                is_search = endpoint.lstrip("/").startswith("search/")
                 rem = hdrs.get("X-RateLimit-Remaining")
                 lim = hdrs.get("X-RateLimit-Limit")
                 rst = hdrs.get("X-RateLimit-Reset")
-                if rem is not None and rem.isdigit():
-                    self.last_remaining = int(rem)
-                if lim is not None and lim.isdigit():
-                    self.last_limit = int(lim)
-                if rst is not None and rst.isdigit():
-                    self.last_reset = int(rst)
+                if not is_search:
+                    if rem is not None and rem.isdigit():
+                        self.last_remaining = int(rem)
+                    if lim is not None and lim.isdigit():
+                        self.last_limit = int(lim)
+                    if rst is not None and rst.isdigit():
+                        self.last_reset = int(rst)
+                elif rem is not None and rem.isdigit() and int(rem) <= 2:
+                    time.sleep(2.2)
                 data = json.loads(resp.read().decode("utf-8"))
                 if return_headers:
                     return data, hdrs
                 return data
         except urllib.error.HTTPError as exc:
             hdrs = dict(exc.headers.items()) if exc.headers else {}
+            is_search = endpoint.lstrip("/").startswith("search/")
             rem = hdrs.get("X-RateLimit-Remaining")
             rst = hdrs.get("X-RateLimit-Reset")
             reset_epoch = int(rst) if rst and rst.isdigit() else None
             if exc.code in (403, 429) and (rem == "0" or "rate limit" in str(exc.reason).lower() or exc.code == 429):
+                if is_search:
+                    # Search API tem cota separada (30 req/min); devolve None sem abortar core
+                    return (None, hdrs) if return_headers else None
                 if self.wait_on_limit and reset_epoch:
                     wait_s = max(1, min(reset_epoch - int(time.time()) + 2, 120))
                     time.sleep(wait_s)
@@ -205,6 +216,62 @@ class GitHubClient:
             return (None, hdrs) if return_headers else None
         except Exception:
             return (None, {}) if return_headers else None
+
+    def fetch_files_via_tarball(self, full_name: str, ref: str, wanted_paths: set[str]) -> dict[str, str] | None:
+        """Baixa o tarball do commit em 1 unica requisicao HTTP (zero consumo da API core) para repos multi-skill."""
+        tar_url = f"https://codeload.github.com/{full_name}/tar.gz/{ref}"
+        req = urllib.request.Request(tar_url, headers={"User-Agent": "skillupe-open-crawler/2.0"})
+        max_tar_bytes = 80 * 1024 * 1024  # teto de seguranca de 80 MB por tarball
+        try:
+            with urllib.request.urlopen(req, timeout=45) as resp:
+                buf = io.BytesIO()
+                total = 0
+                while True:
+                    chunk = resp.read(256 * 1024)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > max_tar_bytes:
+                        return None
+                    buf.write(chunk)
+            buf.seek(0)
+            results: dict[str, str] = {}
+            with tarfile.open(fileobj=buf, mode="r:gz") as tf:
+                for member in tf.getmembers():
+                    if not member.isfile() or member.size > MAX_SKILL_BYTES:
+                        continue
+                    # Tarball do GitHub tem prefixo "<repo>-<sha>/"
+                    parts = member.name.split("/", 1)
+                    if len(parts) < 2:
+                        continue
+                    rel = parts[1]
+                    if rel in wanted_paths:
+                        fobj = tf.extractfile(member)
+                        if fobj is not None:
+                            results[rel] = fobj.read().decode("utf-8", errors="replace")
+            return results
+        except Exception:
+            return None
+
+    def fetch_raw_file(self, full_name: str, ref: str, path: str) -> str | None:
+        """Baixa arquivo publico via raw.githubusercontent.com sem consumir cota REST core; fallback para contents/."""
+        quoted = urllib.parse.quote(path, safe="/")
+        raw_url = f"https://raw.githubusercontent.com/{full_name}/{ref}/{quoted}"
+        req = urllib.request.Request(raw_url, headers={"User-Agent": "skillupe-open-crawler/2.0"})
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                data = resp.read(MAX_SKILL_BYTES + 1)
+                if len(data) > MAX_SKILL_BYTES:
+                    return None
+                return data.decode("utf-8", errors="replace")
+        except Exception:
+            blob_meta = self.get_json(f"repos/{full_name}/contents/{urllib.parse.quote(path)}")
+            if not blob_meta or "content" not in blob_meta:
+                return None
+            try:
+                return base64.b64decode(blob_meta["content"]).decode("utf-8", errors="replace")
+            except Exception:
+                return None
 
     def check_budget(self):
         if self.last_remaining is not None and self.last_remaining <= self.min_remaining:
@@ -547,16 +614,18 @@ def discover_repos_multilayer(
         return repos, {"layer_counts": layer_counts, "discovery_gaps": gaps}
 
     # Camada 2: search/repositories por topicos e janelas de datas (pushed)
+    # Reserva ate 30% do limite para a camada search/code quando ha token disponivel
+    repo_search_cap = int(limit_repos * 0.70) if client.has_token() and limit_repos >= 30 else limit_repos
     date_windows = [f"pushed:>={since_date}"] if since_date else ["pushed:>=2026-01-01", "pushed:2025-01-01..2025-12-31"]
     for topic_q, tab in TOPIC_QUERIES:
-        if len(repos) >= limit_repos:
+        if len(repos) >= repo_search_cap:
             break
         for win in date_windows:
-            if len(repos) >= limit_repos:
+            if len(repos) >= repo_search_cap:
                 break
             client.check_budget()
             q = urllib.parse.quote(f"{topic_q} {win} archived:false")
-            per_page = min(30, max(10, limit_repos - len(repos)))
+            per_page = min(50, max(15, repo_search_cap - len(repos)))
             data = client.get_json(f"search/repositories?q={q}&sort=stars&order=desc&per_page={per_page}")
             if not data or "items" not in data:
                 continue
@@ -564,22 +633,29 @@ def discover_repos_multilayer(
                 fn = it.get("full_name")
                 if fn and not it.get("archived"):
                     add_repo(fn, tab, "search_repositories")
+                    if len(repos) >= repo_search_cap:
+                        break
 
     # Camada 3: search/code particionado por tamanho (requer token opcional)
     if client.has_token() and len(repos) < limit_repos:
         for code_q, tab in CODE_SEARCH_PARTITIONS:
             if len(repos) >= limit_repos:
                 break
-            client.check_budget()
-            q = urllib.parse.quote(code_q)
-            data = client.get_json(f"search/code?q={q}&per_page=25")
-            if not data or "items" not in data:
-                continue
-            for it in data["items"]:
-                repo_obj = it.get("repository") or {}
-                fn = repo_obj.get("full_name")
-                if fn and not repo_obj.get("private"):
-                    add_repo(fn, tab, "search_code")
+            for page in (1, 2):
+                if len(repos) >= limit_repos:
+                    break
+                client.check_budget()
+                q = urllib.parse.quote(code_q)
+                data = client.get_json(f"search/code?q={q}&per_page=50&page={page}")
+                if not data or "items" not in data:
+                    break
+                for it in data["items"]:
+                    repo_obj = it.get("repository") or {}
+                    fn = repo_obj.get("full_name")
+                    if fn and not repo_obj.get("private"):
+                        add_repo(fn, tab, "search_code")
+                if len(data["items"]) < 50:
+                    break
     elif not client.has_token():
         gaps.append("Camada search/code particionada omitida sem token GitHub opcional (API exige autenticacao).")
 
@@ -613,7 +689,7 @@ def save_checkpoint_atomic(state_dir: str, cp: dict):
     cp_path = os.path.join(state_dir, "checkpoint.json")
     tmp_path = cp_path + ".tmp"
     with open(tmp_path, "w", encoding="utf-8") as f:
-        json.dump(cp, f, ensure_ascii=False, indent=2)
+        json.dump(cp, f, ensure_ascii=False, separators=(",", ":"))
     os.replace(tmp_path, cp_path)
 
 
@@ -639,6 +715,7 @@ def process_repo_skills(
     stars = repo.get("stargazers_count")
     forks_count = repo.get("forks_count")
     is_fork = bool(repo.get("fork", False))
+    repo_topics = [str(t).strip().lower() for t in (repo.get("topics") or []) if str(t).strip()]
     license_obj = repo.get("license") or {}
     license_spdx = license_obj.get("spdx_id")
     if license_spdx in ("NOASSERTION", "", None):
@@ -677,8 +754,8 @@ def process_repo_skills(
     owner = full_name.split("/")[0]
     extracted: list[dict] = []
 
+    valid_nodes = []
     for node in skill_nodes:
-        client.check_budget()
         sp = node["path"]
         blob_size = node.get("size") or 0
         if blob_size > MAX_SKILL_BYTES:
@@ -686,18 +763,45 @@ def process_repo_skills(
             if len(exclusion_samples) < 25:
                 exclusion_samples.append({"target": f"{full_name}/{sp}", "reason": "exceeds_size_limit"})
             continue
+        valid_nodes.append(sp)
 
+    def fetch_one(sp: str):
+        if hasattr(client, "fetch_raw_file"):
+            return sp, client.fetch_raw_file(full_name, default_branch, sp)
         blob_meta = client.get_json(f"repos/{full_name}/contents/{urllib.parse.quote(sp)}")
         if not blob_meta or "content" not in blob_meta:
+            return sp, None
+        try:
+            return sp, base64.b64decode(blob_meta["content"]).decode("utf-8", errors="replace")
+        except Exception:
+            return sp, None
+
+    fetched_pairs = []
+    mega_capped = False
+    if len(valid_nodes) > 15 and hasattr(client, "fetch_files_via_tarball"):
+        tar_map = client.fetch_files_via_tarball(full_name, default_branch, set(valid_nodes))
+        if tar_map is not None:
+            fetched_pairs = [(sp, tar_map.get(sp)) for sp in valid_nodes]
+    if not fetched_pairs:
+        # Se tarball excedeu 80 MB ou falhou num mega-repo, aplica teto de seguranca auditavel (200)
+        # para nao travar em 10.000+ requisicoes HTTP individuais; registra o limite explicitamente.
+        nodes_to_fetch = valid_nodes
+        if len(valid_nodes) > 200 and hasattr(client, "fetch_raw_file"):
+            nodes_to_fetch = valid_nodes[:200]
+            mega_capped = True
+        if len(nodes_to_fetch) > 3 and hasattr(client, "fetch_raw_file"):
+            with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
+                fetched_pairs = list(pool.map(fetch_one, nodes_to_fetch))
+        else:
+            for sp in nodes_to_fetch:
+                client.check_budget()
+                fetched_pairs.append(fetch_one(sp))
+
+    for sp, raw in fetched_pairs:
+        if raw is None:
             exclusions["parse_error"] += 1
             if len(exclusion_samples) < 25:
                 exclusion_samples.append({"target": f"{full_name}/{sp}", "reason": "parse_error"})
-            continue
-
-        try:
-            raw = base64.b64decode(blob_meta["content"]).decode("utf-8", errors="replace")
-        except Exception:
-            exclusions["parse_error"] += 1
             continue
 
         fm: dict | None = None
@@ -738,7 +842,11 @@ def process_repo_skills(
         full_sha = hashlib.sha256(raw.encode("utf-8")).hexdigest()
         chash = full_sha[:16]
         risks = detect_risks(raw)
-        cls = classify_item(fm_name, fm_desc, sp, fm, default_tab)
+        fm_with_topics = dict(fm)
+        if repo_topics:
+            existing_tags = fm_with_topics.get("tags") if isinstance(fm_with_topics.get("tags"), list) else []
+            fm_with_topics["tags"] = list(dict.fromkeys([*existing_tags, *repo_topics]))
+        cls = classify_item(fm_name, fm_desc, sp, fm_with_topics, default_tab)
         score = compute_auditable_score(stars, contributors, recent_days, None, today)
 
         entry = {
@@ -748,6 +856,7 @@ def process_repo_skills(
             "data_origin": "real_github_verified",
             "repo": full_name,
             "repo_url": f"https://github.com/{full_name}",
+            "repo_topics": repo_topics,
             "path": sp,
             "skill_path": sp,
             "name": fm_name,
@@ -790,6 +899,9 @@ def process_repo_skills(
         "pushed_at": pushed_at,
         "commit_sha": commit_sha,
         "skills_found": len(extracted),
+        "skill_nodes_in_tree": len(skill_nodes),
+        "tree_truncated": bool(tree.get("truncated", False)),
+        "mega_repo_capped_to_200": mega_capped,
         "processed_at": today,
     }
     return repo_meta, extracted
@@ -825,6 +937,8 @@ def write_snapshot_artifacts(
     mode: str,
     entries: list[dict],
     repos_scanned: int,
+    candidates_discovered: int,
+    max_skills_per_repo: int,
     exclusions: dict,
     exclusion_samples: list,
     discovery_info: dict,
@@ -832,6 +946,7 @@ def write_snapshot_artifacts(
     interrupted: bool,
     rate_rem: int | None,
     rate_lim: int | None,
+    requests_made: int = 0,
 ) -> dict:
     """Escreve catalog.jsonl.gz, manifest.json e SHA256SUMS de forma atomica."""
     os.makedirs(out_dir, exist_ok=True)
@@ -869,6 +984,8 @@ def write_snapshot_artifacts(
         "generated_at_utc": now_utc,
         "duration_seconds": round(elapsed_s, 2),
         "interrupted_by_rate_limit": interrupted,
+        "requests_made_api": requests_made,
+        "max_skills_per_repo_limit": max_skills_per_repo if max_skills_per_repo > 0 else "unbounded",
         "rate_limit_remaining_core": rate_rem,
         "rate_limit_total_core": rate_lim,
         "discovery_layers": discovery_info.get("layer_counts", {}),
@@ -879,6 +996,7 @@ def write_snapshot_artifacts(
             "Homonimas com conteudo distinto preservadas separadamente (nunca fundidas em silencio)",
         ],
         "counts": {
+            "candidates_discovered": candidates_discovered,
             "repositories_scanned": repos_scanned,
             "skills_indexed": len(entries),
             "risk_flagged": sum(1 for e in entries if e.get("risk_flags")),
@@ -926,12 +1044,14 @@ def write_snapshot_artifacts(
         "duration_seconds": round(elapsed_s, 2),
         "interrupted_by_rate_limit": interrupted,
         "discovery_layers": discovery_info.get("layer_counts", {}),
+        "candidates_discovered": candidates_discovered,
         "repos_scanned": repos_scanned,
         "skills_indexed": len(entries),
         "risk_flagged": sum(1 for e in entries if e.get("risk_flags")),
         "homonym_distinct_groups": homonyms_distinct_groups,
         "exclusions": exclusions,
         "grouped_exact_forks_count": grouped_forks_total,
+        "requests_made_api": requests_made,
         "rate_limit_core": f"{rate_rem}/{rate_lim}",
         "sha256": cat_sha,
     }
@@ -984,6 +1104,7 @@ def run_crawl(
 
     interrupted = False
     discovery_info = {"layer_counts": {}, "discovery_gaps": []}
+    repo_list: list[tuple[str, str, str]] = []
     try:
         repo_list, discovery_info = discover_repos_multilayer(gh, mode, limit_repos, since_date=since_date)
         for full_name, default_tab, _layer in repo_list:
@@ -1024,6 +1145,8 @@ def run_crawl(
         mode=mode,
         entries=entries,
         repos_scanned=len(cp["repos_processed"]),
+        candidates_discovered=len(repo_list),
+        max_skills_per_repo=max_skills_per_repo,
         exclusions=cp["exclusions"],
         exclusion_samples=cp["exclusion_samples"],
         discovery_info=discovery_info,
@@ -1031,6 +1154,7 @@ def run_crawl(
         interrupted=interrupted,
         rate_rem=gh.last_remaining,
         rate_lim=gh.last_limit,
+        requests_made=getattr(gh, "requests_made", 0),
     )
     return summary
 

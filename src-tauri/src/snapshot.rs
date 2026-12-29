@@ -67,6 +67,8 @@ struct RawSnapshotEntry {
     repo: Option<String>,
     repo_url: String,
     #[serde(default)]
+    repo_topics: Vec<String>,
+    #[serde(default)]
     path: Option<String>,
     #[serde(default)]
     skill_path: Option<String>,
@@ -198,6 +200,7 @@ pub fn load_snapshot_from_dir(
             creator: r.creator,
             repo: r.repo,
             repo_url: r.repo_url,
+            repo_topics: r.repo_topics,
             path: r.path.or(r.skill_path),
             short_desc_pt: r.short_desc_pt,
             short_desc_en: r.short_desc_en,
