@@ -80,11 +80,17 @@ struct RawSnapshotEntry {
     #[serde(default)]
     domain_category: Option<String>,
     #[serde(default)]
+    secondary_categories: Vec<String>,
+    #[serde(default)]
     subcategories: Vec<String>,
     #[serde(default)]
     tags: Vec<String>,
     #[serde(default)]
     classification_confidence: Option<f64>,
+    #[serde(default)]
+    classification_source: Option<String>,
+    #[serde(default)]
+    classification_evidence: Vec<String>,
     cli_compat: Vec<String>,
     github_stars: Option<u64>,
     #[serde(default)]
@@ -207,9 +213,12 @@ pub fn load_snapshot_from_dir(
             license: r.license,
             category: r.category,
             domain_category: r.domain_category,
+            secondary_categories: r.secondary_categories,
             subcategories: r.subcategories,
             tags: r.tags,
             classification_confidence: r.classification_confidence,
+            classification_source: r.classification_source,
+            classification_evidence: r.classification_evidence,
             relation,
             relation_target,
             relation_reason_pt,

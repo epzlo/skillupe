@@ -1,0 +1,46 @@
+{
+  "overrides_version": "1.0.0",
+  "description": "Correcoes manuais publicas e auditaveis com precedencia sobre o classificador deterministico. Cada entrada exige motivo explicito.",
+  "overrides": [
+    {
+      "match": {
+        "repo": "guillaumemeyer/watermarks-remover",
+        "name": "clean-user-facing-text"
+      },
+      "domain_category": "documentation",
+      "subcategories": ["documents-publishing"],
+      "tags": ["copyediting", "unicode", "prose", "watermark"],
+      "reason": "Skill focada em limpeza editorial de prosa publica e remocao de Unicode invisivel; melhor encaixada em Documentacao e Escrita."
+    },
+    {
+      "match": {
+        "repo": "ayghri/i-have-adhd",
+        "name": "i-have-adhd"
+      },
+      "domain_category": "productivity-business",
+      "subcategories": ["pkm-work-management"],
+      "tags": ["adhd", "tdah", "communication", "focus"],
+      "reason": "Skill de estilo de comunicacao e produtividade para leitores com TDAH."
+    },
+    {
+      "match": {
+        "repo": "heygen-com/hyperframes",
+        "name": "hyperframes"
+      },
+      "domain_category": "design-ui",
+      "subcategories": ["graphics-motion"],
+      "tags": ["video", "html-video", "motion", "animation"],
+      "reason": "Motor de producao e renderizacao de video a partir de HTML/CSS/animacao."
+    },
+    {
+      "match": {
+        "repo": "mattpocock/skills",
+        "name": "domain-modeling"
+      },
+      "domain_category": "backend-api",
+      "subcategories": ["architecture-domain"],
+      "tags": ["ddd", "glossary", "adr", "domain-modeling"],
+      "reason": "Skill de modelagem de dominio, glossario e ADRs de arquitetura."
+    }
+  ]
+}

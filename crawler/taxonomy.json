@@ -1,0 +1,158 @@
+{
+  "taxonomy_version": "2.0.0",
+  "description": "Taxonomia publica e auditavel do Skillupe. Separa estritamente tipo do item (skill, plugin, mod, connector) de categoria de uso para montagem de pacotes.",
+  "item_types": ["skill", "plugin", "mod", "connector"],
+  "min_score_threshold": 2.0,
+  "secondary_ratio_threshold": 0.55,
+  "secondary_min_score": 2.5,
+  "stopwords": [
+    "agent", "agents", "agentic", "skill", "skills", "workflow", "workflows",
+    "claude", "claude-code", "claude-skills", "claude-code-skills", "claude-plugins",
+    "codex", "codex-skills", "antigravity", "cursor", "copilot", "windsurf",
+    "ai", "ai-agent", "ai-agents", "ai-skills", "agent-skills", "openclaw",
+    "llm", "llms", "automation", "general", "awesome", "tools", "tool",
+    "helper", "assistant", "plugin", "plugins", "skillsbank", "developer-tools",
+    "dev-tools", "productivity-tools", "coding-agent", "vibe-coding"
+  ],
+  "fixture_path_patterns": [
+    "tests/fixtures/",
+    "test/fixtures/",
+    "__fixtures__/",
+    "testdata/",
+    "test_fixtures/",
+    "spec/fixtures/",
+    "fixtures/mods/",
+    "fixtures/skills/",
+    "mock_skills/",
+    "test-fixtures/"
+  ],
+  "categories": {
+    "websites-seo": {
+      "label_pt": "Sites e SEO",
+      "label_en": "Websites & SEO",
+      "builder_column": "fe1",
+      "subcategories": {
+        "seo-marketing-web": ["seo", "sitemap", "meta-tags", "open-graph", "schema-org", "structured-data", "landing-page", "landing page", "conversion", "cro", "analytics", "google-analytics", "robots-txt", "core-web-vitals", "lcp"],
+        "cms-ecommerce": ["wordpress", "shopify", "webflow", "wix", "squarespace", "strapi", "sanity", "contentful", "woocommerce", "ecommerce", "e-commerce", "storefront", "checkout", "blog", "cms"],
+        "web-compliance": ["cookie-banner", "cookie consent", "cookies", "terms of service", "termos de servico", "privacy policy", "politica de privacidade", "gdpr", "lgpd", "website", "websites", "site completo"]
+      }
+    },
+    "frontend": {
+      "label_pt": "Front-end",
+      "label_en": "Front-end",
+      "builder_column": "fe1",
+      "subcategories": {
+        "web-frameworks": ["react", "nextjs", "next.js", "vue", "nuxt", "svelte", "sveltekit", "astro", "angular", "solidjs", "remix", "gatsby", "vite", "webpack", "frontend", "front-end"],
+        "styling-css": ["css", "scss", "sass", "tailwind", "tailwindcss", "styled-components", "responsive", "flexbox", "grid-layout", "html", "html5", "dom", "browser-rendering", "web-components", "shadcn"],
+        "web-performance": ["bundle-size", "hydration", "ssr", "ssg", "pwa", "service-worker", "web-vitals", "lighthouse", "lazy-loading", "javascript", "typescript"]
+      }
+    },
+    "design-ui": {
+      "label_pt": "Design e UI/UX",
+      "label_en": "Design & UI/UX",
+      "builder_column": "fe1",
+      "subcategories": {
+        "ui-ux-systems": ["design-system", "design system", "ui-design", "ux-design", "wireframe", "prototype", "figma", "sketch", "typography", "tipografia", "color-palette", "paleta", "brand", "branding", "visual-design", "interface", "mockup", "layout"],
+        "graphics-motion": ["svg", "canvas", "webgl", "threejs", "three.js", "shader", "glsl", "animation", "animacao", "motion", "video", "hyperframes", "remotion", "ffmpeg", "image-generation", "illustration", "icon", "icons", "logo", "3d"]
+      }
+    },
+    "backend-api": {
+      "label_pt": "Back-end e APIs",
+      "label_en": "Back-end & APIs",
+      "builder_column": "be3",
+      "subcategories": {
+        "apis-services": ["backend", "back-end", "rest-api", "restful", "graphql", "grpc", "trpc", "websocket", "webhook", "webhooks", "openapi", "swagger", "endpoint", "microservice", "microservices", "server", "express", "fastify", "nestjs", "fastapi", "django", "flask", "spring-boot", "laravel", "rails", "gin", "axum", "actix"],
+        "architecture-domain": ["domain-modeling", "domain-driven", "ddd", "clean-architecture", "hexagonal", "cqrs", "event-driven", "queue", "kafka", "rabbitmq", "celery", "worker", "sdk", "cli-tool", "rust", "golang", "nodejs", "elixir", "csharp", "dotnet", "java", "kotlin-backend"]
+      }
+    },
+    "database": {
+      "label_pt": "Banco de Dados",
+      "label_en": "Database",
+      "builder_column": "be3",
+      "subcategories": {
+        "relational-sql": ["postgres", "postgresql", "mysql", "mariadb", "sqlite", "sql", "plsql", "pl/sql", "tsql", "oracle-db", "database", "banco de dados", "schema-design", "migration", "migrations", "indexing", "query-optimization"],
+        "nosql-orm": ["mongodb", "redis", "dynamodb", "cassandra", "elasticsearch", "supabase", "firebase", "firestore", "prisma", "drizzle", "sqlalchemy", "typeorm", "sequelize", "neo4j", "vector-db", "qdrant", "pinecone", "pgvector"]
+      }
+    },
+    "security": {
+      "label_pt": "Segurança",
+      "label_en": "Security",
+      "builder_column": "sec4",
+      "subcategories": {
+        "appsec-vulnerabilities": ["security", "seguranca", "owasp", "vulnerability", "vulnerabilities", "cve", "pentest", "penetration-testing", "xss", "sqli", "sql-injection", "csrf", "ssrf", "rce", "hardening", "threat-modeling", "sast", "dast", "semgrep", "bandit", "devsecops", "appsec"],
+        "auth-crypto-privacy": ["cryptography", "criptografia", "encryption", "tls", "ssl", "oauth", "oauth2", "oidc", "jwt", "rbac", "abac", "zero-trust", "secret-scanning", "secrets", "supply-chain", "sbom", "malware", "watermark", "provenance", "c2pa", "forensics", "incident-response", "firewall", "jailbreak"]
+      }
+    },
+    "testing-qa": {
+      "label_pt": "Testes e QA",
+      "label_en": "Testing & QA",
+      "builder_column": "fe2",
+      "subcategories": {
+        "automated-testing": ["testing", "test-driven", "tdd", "bdd", "unit-test", "integration-test", "e2e", "playwright", "cypress", "selenium", "puppeteer", "jest", "vitest", "pytest", "mocha", "junit", "coverage", "fuzzing", "load-testing", "k6"],
+        "qa-a11y-debug": ["accessibility", "acessibilidade", "a11y", "wcag", "aria", "screen-reader", "code-review", "revisao", "debugging", "debugger", "memory-leak", "profiler", "benchmark", "lint", "eslint", "ruff", "static-analysis", "qa", "verification"]
+      }
+    },
+    "devops-cloud": {
+      "label_pt": "DevOps e Cloud",
+      "label_en": "DevOps & Cloud",
+      "builder_column": "sec4",
+      "subcategories": {
+        "containers-k8s": ["docker", "dockerfile", "podman", "kubernetes", "k8s", "helm", "container", "containers", "compose", "systemd", "linux", "bash", "shell-script", "nginx", "caddy", "traefik", "ansible", "vagrant"],
+        "cloud-cicd-git": ["devops", "ci/cd", "cicd", "github-actions", "gitlab-ci", "jenkins", "terraform", "opentofu", "pulumi", "aws", "azure", "gcp", "cloudflare", "vercel", "netlify", "fly.io", "prometheus", "grafana", "observability", "opentelemetry", "git", "worktree", "release-management", "packaging", "appimage", "flatpak", "homebrew"]
+      }
+    },
+    "data-analytics": {
+      "label_pt": "Dados e Analytics",
+      "label_en": "Data & Analytics",
+      "builder_column": "be3",
+      "subcategories": {
+        "data-engineering": ["etl", "elt", "airflow", "dbt", "spark", "pyspark", "polars", "pandas", "duckdb", "snowflake", "bigquery", "databricks", "parquet", "data-pipeline", "data-warehouse", "lakehouse", "scraping", "web-scraping", "crawler"],
+        "bi-visualization": ["analytics", "dataviz", "data-visualization", "chart", "charts", "dashboard", "excel", "xlsx", "csv", "spreadsheet", "tableau", "powerbi", "matplotlib", "plotly", "d3", "statistics", "estatistica", "forecasting", "ab-testing"]
+      }
+    },
+    "ai-ml": {
+      "label_pt": "IA e Machine Learning",
+      "label_en": "AI & Machine Learning",
+      "builder_column": "be3",
+      "subcategories": {
+        "ml-deep-learning": ["machine-learning", "deep-learning", "pytorch", "tensorflow", "scikit-learn", "huggingface", "transformers", "fine-tuning", "lora", "quantization", "inference", "onnx", "vllm", "computer-vision", "nlp", "speech-to-text", "tts", "whisper", "diffusion"],
+        "llm-engineering-mcp": ["rag", "retrieval-augmented", "embeddings", "evals", "llm-eval", "prompt-engineering", "structured-output", "function-calling", "mcp", "mcp-server", "model-context-protocol", "langchain", "langgraph", "llamaindex", "crewai", "autogen", "openai-api", "anthropic-api", "gemini-api"]
+      }
+    },
+    "documentation": {
+      "label_pt": "Documentação e Escrita",
+      "label_en": "Documentation & Writing",
+      "builder_column": "fe2",
+      "subcategories": {
+        "tech-docs": ["documentation", "documentacao", "readme", "changelog", "adr", "rfc", "wiki", "docusaurus", "mkdocs", "storybook", "jsdoc", "javadoc", "mermaid", "diagram", "diagrams", "technical-writing", "api-docs", "release-notes"],
+        "documents-publishing": ["markdown", "latex", "pdf", "docx", "pptx", "slides", "presentation", "ebook", "epub", "copyediting", "proofreading", "translation", "traducao", "i18n", "localization", "blog-post", "article", "manuscript"]
+      }
+    },
+    "mobile": {
+      "label_pt": "Mobile",
+      "label_en": "Mobile",
+      "builder_column": "fe1",
+      "subcategories": {
+        "native-crossplatform": ["ios", "swift", "swiftui", "xcode", "android", "kotlin", "jetpack-compose", "flutter", "dart", "react-native", "expo", "capacitor", "ionic", "mobile-app", "app-store", "play-store", "apk", "ipa"]
+      }
+    },
+    "science-research": {
+      "label_pt": "Ciência e Pesquisa",
+      "label_en": "Science & Research",
+      "builder_column": "be3",
+      "subcategories": {
+        "bio-chem-physics": ["bioinformatics", "genomics", "proteomics", "cheminformatics", "molecular", "biology", "chemistry", "physics", "neuroscience", "clinical", "medical", "pharmacology", "pubmed", "biopython", "rdkit", "scanpy", "alphafold"],
+        "math-academic": ["mathematics", "math", "calculus", "algebra", "olympiad", "arxiv", "citation", "bibliography", "bibtex", "literature-review", "scientific", "research-paper", "peer-review", "sympy", "scipy", "matlab", "julia", "r-lang"]
+      }
+    },
+    "productivity-business": {
+      "label_pt": "Produtividade e Negócios",
+      "label_en": "Productivity & Business",
+      "builder_column": "sec4",
+      "subcategories": {
+        "pkm-work-management": ["productivity", "produtividade", "obsidian", "notion", "linear", "jira", "trello", "asana", "slack", "discord", "email", "calendar", "meeting", "notes", "adhd", "tdah", "pomodoro", "todo", "kanban", "sprint", "scrum", "agile", "brainstorming", "planning"],
+        "business-finance-legal": ["marketing", "copywriting", "sales", "crm", "hubspot", "salesforce", "stripe", "billing", "invoice", "finance", "financas", "accounting", "trading", "stock", "crypto", "legal", "contract", "startup", "pitch-deck", "product-management", "prd", "roadmap", "customer-support", "hr", "recruiting"]
+      }
+    }
+  }
+}

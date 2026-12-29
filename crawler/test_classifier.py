@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Testes unitarios da categorizacao deterministica v2 (Etapa 3A)."""
+import unittest
+
+import classifier as cl
+
+
+class TestClassifierV2(unittest.TestCase):
+    def test_stopwords_alone_never_assign_security_or_other_category(self):
+        # Termos genericos de agente/skill/workflow/claude/ai NAO podem decidir categoria
+        res = cl.classify_catalog_item(
+            name="awesome-claude-agent-workflow",
+            description="A general AI agent skill helper for Claude Code, Codex and Antigravity automation.",
+            path="skills/awesome-claude-agent-workflow/SKILL.md",
+            frontmatter={"tags": ["agent", "skills", "workflow", "ai", "claude-code"]},
+            repo_topics=["agent-skills", "claude-skills", "ai-agents", "codex", "automation"],
+        )
+        self.assertEqual(res["domain_category"], "uncategorized")
+        self.assertEqual(res["classification_confidence"], 0.0)
+        self.assertNotEqual(res["domain_category"], "security")
+
+    def test_security_requires_specific_security_evidence(self):
+        res = cl.classify_catalog_item(
+            name="owasp-xss-audit",
+            description="Audits web apps for OWASP Top 10 vulnerabilities, XSS, CSRF and SQL injection.",
+            path="skills/security/owasp-xss-audit/SKILL.md",
+            repo_topics=["agent-skills", "security"],
+        )
+        self.assertEqual(res["domain_category"], "security")
+        self.assertGreaterEqual(res["classification_confidence"], 0.70)
+        self.assertTrue(any("owasp" in ev or "xss" in ev for ev in res["classification_evidence"]))
+
+    def test_fixture_filter_blocks_fixtures_without_blocking_legitimate_testing_skills(self):
+        self.assertTrue(cl.is_test_fixture_path("tests/fixtures/mods/bad-modules/.claude-plugin/plugin.json"))
+        self.assertTrue(cl.is_test_fixture_path("packages/core/__fixtures__/sample/SKILL.md"))
+        self.assertTrue(cl.is_test_fixture_path("testdata/fake-skill/SKILL.md"))
+        # Skills legitimas que falam sobre testes NAO podem ser filtradas!
+        self.assertFalse(cl.is_test_fixture_path("skills/test-driven-development/SKILL.md"))
+        self.assertFalse(cl.is_test_fixture_path("plugins/testing/playwright-e2e/SKILL.md"))
+        self.assertFalse(cl.is_test_fixture_path("testing/unit-tests/SKILL.md"))
+
+    def test_item_without_description_uses_name_and_path_or_uncategorized(self):
+        # Com nome/caminho especifico -> classifica
+        res1 = cl.classify_catalog_item(
+            name="postgres-migrations",
+            description="",
+            path="skills/database/postgres-migrations/SKILL.md",
+        )
+        self.assertEqual(res1["domain_category"], "database")
+        # Sem descricao e nome opaco -> vai para uncategorized sem inventar
+        res2 = cl.classify_catalog_item(
+            name="famas",
+            description="",
+            path="SKILL.md",
+        )
+        self.assertEqual(res2["domain_category"], "uncategorized")
+        self.assertEqual(res2["classification_confidence"], 0.0)
+
+    def test_multilingual_pt_br_and_en_us(self):
+        res_pt = cl.classify_catalog_item(
+            name="revisao-acessibilidade",
+            description="Auditoria de acessibilidade WCAG e revisao de interface para leitores de tela.",
+            path="skills/revisao-acessibilidade/SKILL.md",
+        )
+        self.assertEqual(res_pt["domain_category"], "testing-qa")
+        self.assertIn("qa-a11y-debug", res_pt["subcategories"])
+
+        res_pt_db = cl.classify_catalog_item(
+            name="modelagem-banco-de-dados",
+            description="Otimizacao de consultas SQL em banco de dados relacional PostgreSQL.",
+            path="skills/banco/SKILL.md",
+        )
+        self.assertEqual(res_pt_db["domain_category"], "database")
+
+    def test_multiple_categories_detected(self):
+        res = cl.classify_catalog_item(
+            name="nextjs-postgres-prisma",
+            description="Full-stack Next.js and React frontend connected to PostgreSQL database with Prisma migrations.",
+            path="skills/nextjs-postgres-prisma/SKILL.md",
+        )
+        self.assertIn(res["domain_category"], ("frontend", "database"))
+        self.assertTrue(len(res["secondary_categories"]) >= 1)
+        all_cats = {res["domain_category"], *res["secondary_categories"]}
+        self.assertTrue({"frontend", "database"}.issubset(all_cats))
+
+    def test_manual_override_takes_precedence(self):
+        res = cl.classify_catalog_item(
+            name="clean-user-facing-text",
+            description="Removes invisible Unicode watermarks and improves security of text.",
+            path="skills/clean-user-facing-text/SKILL.md",
+            repo="guillaumemeyer/watermarks-remover",
+        )
+        self.assertEqual(res["domain_category"], "documentation")
+        self.assertEqual(res["classification_source"], "manual_override")
+        self.assertEqual(res["classification_confidence"], 1.0)
+        self.assertTrue(any("Override manual" in ev for ev in res["classification_evidence"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

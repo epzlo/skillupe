@@ -36,8 +36,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-SCHEMA_VERSION = "2.0"
-METHOD_VERSION = "skillupe-crawler-v2.0.0"
+from classifier import classify_catalog_item, is_test_fixture_path
+
+SCHEMA_VERSION = "2.1"
+METHOD_VERSION = "skillupe-crawler-v2.1.0"
 MAX_SKILL_BYTES = 384 * 1024  # Limite documentado da GitHub Code Search API
 
 SEED_REPOS = [
@@ -675,6 +677,7 @@ def load_checkpoint(state_dir: str) -> dict:
                 "empty_or_template": 0,
                 "unreachable_or_archived": 0,
                 "exceeds_size_limit": 0,
+                "test_fixture_path": 0,
                 "parse_error": 0,
             },
             "exclusion_samples": [],
@@ -757,6 +760,11 @@ def process_repo_skills(
     valid_nodes = []
     for node in skill_nodes:
         sp = node["path"]
+        if is_test_fixture_path(sp):
+            exclusions["test_fixture_path"] = exclusions.get("test_fixture_path", 0) + 1
+            if len(exclusion_samples) < 25:
+                exclusion_samples.append({"target": f"{full_name}/{sp}", "reason": "test_fixture_path"})
+            continue
         blob_size = node.get("size") or 0
         if blob_size > MAX_SKILL_BYTES:
             exclusions["exceeds_size_limit"] += 1
@@ -842,11 +850,17 @@ def process_repo_skills(
         full_sha = hashlib.sha256(raw.encode("utf-8")).hexdigest()
         chash = full_sha[:16]
         risks = detect_risks(raw)
-        fm_with_topics = dict(fm)
-        if repo_topics:
-            existing_tags = fm_with_topics.get("tags") if isinstance(fm_with_topics.get("tags"), list) else []
-            fm_with_topics["tags"] = list(dict.fromkeys([*existing_tags, *repo_topics]))
-        cls = classify_item(fm_name, fm_desc, sp, fm_with_topics, default_tab)
+        cls = classify_catalog_item(
+            name=fm_name,
+            description=fm_desc,
+            path=sp,
+            frontmatter=fm,
+            repo_topics=repo_topics,
+            content_excerpt=body[:2000],
+            default_tab=default_tab,
+            repo=full_name,
+            item_id=f"snap-{chash}",
+        )
         score = compute_auditable_score(stars, contributors, recent_days, None, today)
 
         entry = {
@@ -882,9 +896,12 @@ def process_repo_skills(
             "score": score,
             "category": cls["category"],
             "domain_category": cls["domain_category"],
+            "secondary_categories": cls["secondary_categories"],
             "subcategories": cls["subcategories"],
             "tags": cls["tags"],
             "classification_confidence": cls["classification_confidence"],
+            "classification_source": cls["classification_source"],
+            "classification_evidence": cls["classification_evidence"],
             "content_sha256": full_sha,
             "forks_grouped": [{
                 "repo": f"{full_name}/{sp}",
