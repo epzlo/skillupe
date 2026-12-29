@@ -141,7 +141,7 @@
     "checksum_required": "SHA-256"
   },
   "catalog_file": "catalog.jsonl.gz",
-  "sha256": "95ab85bcf002a60404d6ba51cd8697b61a4c71d8ab94881f646f27c7fe45b329",
+  "sha256": "6fed635ba26852fe791ccc152ffc2df9471437b169c80bbfb24d7bbce6b104c8",
   "ecosystem_sources": {
     "github_skills_and_plugins": {
       "candidates_discovered": 1200,
@@ -187,10 +187,10 @@
     "unavailable_reason": null,
     "stats": {
       "total": 12000,
-      "cache_hits": 5342,
+      "cache_hits": 5323,
       "translated_new": 6476,
       "already_pt": 136,
-      "fallback_en": 46
+      "fallback_en": 65
     }
   }
 }
