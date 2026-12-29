@@ -14,6 +14,8 @@ pub struct QueuedItem {
     pub repo: Option<String>,
     pub repo_url: String,
     #[serde(default)]
+    pub item_type: Option<String>,
+    #[serde(default)]
     pub domain_category: Option<String>,
     pub data_origin: String,
     pub relation: String,
@@ -21,6 +23,8 @@ pub struct QueuedItem {
     pub relation_reason_pt: String,
     pub relation_reason_en: String,
     pub cli_compat: Vec<String>,
+    #[serde(default)]
+    pub compat_badges: Vec<String>,
     pub risk_flags: Vec<String>,
     #[serde(default)]
     pub quarantine_required: bool,
@@ -89,6 +93,7 @@ pub fn add_to_queue(store_dir: &Path, sandbox_dir: &Path, item: &CatalogItem) ->
             creator: item.creator.clone(),
             repo: item.repo.clone(),
             repo_url: item.repo_url.clone(),
+            item_type: item.item_type.clone(),
             domain_category: item.domain_category.clone(),
             data_origin: item.data_origin.clone(),
             relation: item.relation.clone(),
@@ -96,6 +101,7 @@ pub fn add_to_queue(store_dir: &Path, sandbox_dir: &Path, item: &CatalogItem) ->
             relation_reason_pt: item.relation_reason_pt.clone(),
             relation_reason_en: item.relation_reason_en.clone(),
             cli_compat: item.cli_compat.clone(),
+            compat_badges: item.compat_badges.clone(),
             risk_flags: item.risk_flags.clone(),
             quarantine_required: item.quarantine_required || !item.risk_flags.is_empty(),
             safe_guide_pt: item.safe_guide_pt.clone(),

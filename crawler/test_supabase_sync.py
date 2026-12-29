@@ -73,8 +73,10 @@ class TestSupabaseSyncAndRls(unittest.TestCase):
 
     def test_sql_migrations_enable_rls_on_every_table_and_block_anon_writes(self):
         repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        schema_sql = open(os.path.join(repo_root, "supabase/migrations/202612290001_catalog_schema.sql"), encoding="utf-8").read()
-        rls_sql = open(os.path.join(repo_root, "supabase/migrations/202612290002_rls_policies.sql"), encoding="utf-8").read()
+        with open(os.path.join(repo_root, "supabase/migrations/202612290001_catalog_schema.sql"), encoding="utf-8") as fh:
+            schema_sql = fh.read()
+        with open(os.path.join(repo_root, "supabase/migrations/202612290002_rls_policies.sql"), encoding="utf-8") as fh:
+            rls_sql = fh.read()
 
         tables = re.findall(r"create table if not exists public\.([a-z0-9_]+)", schema_sql)
         self.assertGreaterEqual(len(tables), 11)

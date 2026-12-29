@@ -269,17 +269,13 @@ input[type="checkbox"] {
 
 .cli-select {
   color-scheme: dark;
-  appearance: none;
-  -webkit-appearance: none;
   background-color: var(--bg-surface-2);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23B8B8B8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
+  background-image: none;
   color: var(--text-primary);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
   min-height: 44px;
-  padding: 6px 32px 6px 10px;
+  padding: 6px 12px;
   font-family: var(--font-sans);
   font-size: 13px;
   cursor: pointer;
@@ -289,6 +285,102 @@ input[type="checkbox"] {
   color: #F5F5F5;
 }
 .menu-toggle { display: none; }
+
+/* Badges coloridas funcionais com icone preenchido + fundo suave solido + borda + texto AA/AAA */
+.sk-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--radius-control);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  border: 1px solid var(--border-subtle);
+  background-color: #141414;
+  color: var(--text-primary);
+}
+.sk-badge.is-lg {
+  padding: 4px 10px;
+  font-size: 12.5px;
+  gap: 6px;
+}
+.sk-badge-ico {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.sk-badge.is-lg .sk-badge-ico {
+  width: 16px;
+  height: 16px;
+}
+.side-badge-ico {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.card-badge-ico {
+  display: inline-block;
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.detail-badge-ico {
+  display: inline-block;
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.node-badge-ico {
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+
+/* Compatibilidade (cores proprias) */
+.b-compat-todos   { background-color: #241D05; border-color: #FACA16; color: #FEF08A; }
+.b-compat-claude  { background-color: #26130C; border-color: #E8825B; color: #FDBA9F; }
+.b-compat-agy     { background-color: #0B1B2E; border-color: #52A5FF; color: #BAE0FF; }
+.b-compat-codex   { background-color: #072219; border-color: #34D399; color: #A7F3D0; }
+.b-compat-generic { background-color: #1A1C21; border-color: #D1D4DB; color: #E5E7EB; }
+
+/* Tipos (cores proprias das folhas Gemini) */
+.b-type-skill     { background-color: #28060B; border-color: #FF283D; color: #FFB3BC; }
+.b-type-plugin    { background-color: #1E112B; border-color: #C083FB; color: #E9D5FF; }
+.b-type-mod       { background-color: #281406; border-color: #FF8839; color: #FED7AA; }
+.b-type-connector { background-color: #07221F; border-color: #30D2BD; color: #99F6E4; }
+
+/* Categorias reais da taxonomia (15 cores proprias das folhas Gemini) */
+.b-cat-websites-seo          { background-color: #142104; border-color: #85C917; color: #D9F99D; }
+.b-cat-frontend              { background-color: #081E29; border-color: #38B9F4; color: #BAE6FD; }
+.b-cat-design-ui             { background-color: #260E1C; border-color: #F371B4; color: #FBCFE8; }
+.b-cat-backend-api           { background-color: #271507; border-color: #FA8F39; color: #FED7AA; }
+.b-cat-database              { background-color: #19132B; border-color: #A98CF8; color: #DDD6FE; }
+.b-cat-security              { background-color: #270A0A; border-color: #EF4443; color: #FECACA; }
+.b-cat-testing-qa            { background-color: #082218; border-color: #36CF96; color: #A7F3D0; }
+.b-cat-devops-cloud          { background-color: #11142B; border-color: #818CF5; color: #C7D2FE; }
+.b-cat-data-analytics        { background-color: #261B05; border-color: #FBBC24; color: #FDE68A; }
+.b-cat-ai-ml                 { background-color: #240F28; border-color: #E778F9; color: #F5D0FE; }
+.b-cat-documentation         { background-color: #241D0C; border-color: #E5C166; color: #FDE68A; }
+.b-cat-mobile                { background-color: #07221E; border-color: #32D0BA; color: #99F6E4; }
+.b-cat-science-research      { background-color: #1A2306; border-color: #B4DE38; color: #ECFCCB; }
+.b-cat-productivity-business { background-color: #251E04; border-color: #FAC915; color: #FEF08A; }
+.b-cat-uncategorized         { background-color: #16181C; border-color: #9BA2AE; color: #D1D5DB; border-style: dotted; }
 
 /* Selos diferenciados por icone, texto, padrao de borda e intensidade (sem cores fora de preto/cinza/vermelho) */
 .tag-ok, .tag-wait, .tag-quar, .tag-web, .tag-pack, .tag-neutral {

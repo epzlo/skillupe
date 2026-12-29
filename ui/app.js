@@ -378,9 +378,16 @@
       if (seen.has(it.name)) continue;
       seen.add(it.name);
       const cat = classifyCategory(it.name);
+      const clisStr = (it.clis || []).join(" ").toLowerCase();
+      const cb = [];
+      if (clisStr.indexOf("claude") !== -1) cb.push("CLAUDE");
+      if (clisStr.indexOf("antigravity") !== -1 || clisStr.indexOf("agy") !== -1) cb.push("AGY");
+      if (clisStr.indexOf("codex") !== -1) cb.push("CODEX");
+      const finalBadges = (cb.length === 3) ? ["TODOS"] : (cb.length ? cb : ["GENÉRICO"]);
       list.push({
         id: it.id,
         cat: cat,
+        compat_badges: finalBadges,
         icon: iconForCategory(cat),
         name: it.name,
         creator: it.source,
@@ -608,7 +615,10 @@
     state.popoverPinned = false;
     state.activePopoverSkillId = null;
     state.activePopoverTrigger = null;
-    document.querySelectorAll(".js-hover-icon").forEach(function (el) { el.setAttribute("aria-expanded", "false"); });
+    document.querySelectorAll(".js-hover-icon").forEach(function (el) {
+      el.setAttribute("aria-expanded", "false");
+      el.removeAttribute("aria-controls");
+    });
   }
 
   function positionPopover(triggerEl, skillId) {
@@ -618,7 +628,10 @@
     state.activePopoverSkillId = skillId;
     state.activePopoverTrigger = triggerEl;
     document.querySelectorAll(".js-hover-icon").forEach(function (el) {
-      el.setAttribute("aria-expanded", el === triggerEl ? "true" : "false");
+      const isActive = el === triggerEl;
+      el.setAttribute("aria-expanded", isActive ? "true" : "false");
+      if (isActive) el.setAttribute("aria-controls", "floatingSkillPopover");
+      else el.removeAttribute("aria-controls");
     });
     document.getElementById("popTitle").textContent = sk.name;
     document.getElementById("popDesc").textContent = sk.desc;
@@ -660,6 +673,12 @@
     if (post.right > vw - margin) popEl.style.left = Math.max(margin, Math.floor(vw - post.width - margin)) + "px";
   }
 
+  function builderDomainForSkill(sk) {
+    if (sk.domain_category) return sk.domain_category;
+    const byCol = { fe1: "frontend", fe2: "testing-qa", be3: "backend-api", sec4: "security" };
+    return byCol[sk.cat] || "uncategorized";
+  }
+
   function cardHtml(sk) {
     const t = d();
     const rec = isRec(sk);
@@ -667,6 +686,8 @@
     const badge = sk.selected ? '<span class="tag-pack">' + escHtml(t.badgeInPack) + '</span>'
       : (sk.pinned ? '<span class="tag-web">' + escHtml(t.badgePinned) + '</span>'
       : (rec ? '<span class="tag-web">' + escHtml(t.badgeRec) + '</span>' : ''));
+    const dom = builderDomainForSkill(sk);
+    const compatList = sk.compat_badges && sk.compat_badges.length ? sk.compat_badges : ["GENÉRICO"];
     const acts = ['<button type="button" class="btn js-sel" data-id="' + escHtml(sk.id) + '" data-focus-key="sel-' + escHtml(sk.id) + '">' + escHtml(sk.selected ? t.btnRemove : t.btnAdd) + '</button>'];
     if (!sk.selected && (rec || sk.pinned)) {
       acts.push('<button type="button" class="btn js-pin" data-id="' + escHtml(sk.id) + '" data-focus-key="pin-' + escHtml(sk.id) + '">' + escHtml(sk.pinned ? t.btnUnpin : t.btnPin) + '</button>');
@@ -674,9 +695,10 @@
     }
     return '<article class="' + cls + '">' +
       '<div class="node-head">' +
-        '<button type="button" class="skill-icon-btn js-hover-icon" data-skill="' + escHtml(sk.id) + '" data-focus-key="icon-' + escHtml(sk.id) + '" aria-haspopup="dialog" aria-expanded="false" aria-controls="floatingSkillPopover" aria-label="' + escHtml(sk.name) + '">' + skillIconSvg(sk.icon) + '</button>' +
+        '<button type="button" class="skill-icon-btn js-hover-icon" data-skill="' + escHtml(sk.id) + '" data-focus-key="icon-' + escHtml(sk.id) + '" aria-haspopup="dialog" aria-expanded="false" aria-label="' + escHtml(sk.name) + '"><img src="assets/badges/' + escHtml(catIconFile(dom)) + '" alt="" aria-hidden="true" width="22" height="22" class="node-badge-ico" /></button>' +
         '<div style="min-width:0;flex:1;"><span class="node-title">' + escHtml(sk.name) + '</span>' + badge + '</div>' +
       '</div>' +
+      '<div class="badge-row">' + primaryCompatBadgeHtml(compatList, false) + catBadgeHtml(dom, false) + '</div>' +
       '<p class="node-desc">' + escHtml(sk.desc.slice(0, 140)) + '</p>' +
       '<div class="row-wrap">' + acts.join("") + '</div>' +
     '</article>';
@@ -1008,6 +1030,57 @@
     return b;
   }
 
+  function compatBadgeMeta(b) {
+    if (b === "TODOS") return { cls: "b-compat-todos", icon: "compat-todos.png", label: compatBadgeText(b) };
+    if (b === "CLAUDE") return { cls: "b-compat-claude", icon: "compat-claude.png", label: "CLAUDE" };
+    if (b === "AGY") return { cls: "b-compat-agy", icon: "compat-agy.png", label: "AGY" };
+    if (b === "CODEX") return { cls: "b-compat-codex", icon: "compat-codex.png", label: "CODEX" };
+    return { cls: "b-compat-generic", icon: "compat-generic.png", label: compatBadgeText("GENÉRICO") };
+  }
+
+  function compatBadgeHtml(b, large, extraSuffix) {
+    const m = compatBadgeMeta(b);
+    const sz = large ? 16 : 14;
+    return '<span class="sk-badge ' + m.cls + (large ? ' is-lg' : '') + '"><img src="assets/badges/' + m.icon + '" alt="" aria-hidden="true" width="' + sz + '" height="' + sz + '" class="sk-badge-ico" /><span>' + escHtml(m.label + (extraSuffix || "")) + '</span></span>';
+  }
+
+  function primaryCompatBadgeHtml(badges, large) {
+    const list = (badges && badges.length) ? badges : ["GENÉRICO"];
+    const suffix = list.length > 1 ? (" +" + (list.length - 1)) : "";
+    return compatBadgeHtml(list[0], large, suffix);
+  }
+
+  function typeBadgeMeta(it) {
+    const t = (it.item_type || (it.tab === "plugins" ? "plugin" : (it.tab === "mods" ? "mod" : (it.tab === "connectors" ? "connector" : "skill")))).toLowerCase();
+    if (t === "plugin") return { cls: "b-type-plugin", icon: "type-plugin.png", label: "PLUGIN" };
+    if (t === "mod") return { cls: "b-type-mod", icon: "type-mod.png", label: "MOD" };
+    if (t === "connector") return { cls: "b-type-connector", icon: "type-connector.png", label: pt() ? "CONECTOR/MCP" : "CONNECTOR/MCP" };
+    return { cls: "b-type-skill", icon: "type-skill.png", label: "SKILL" };
+  }
+
+  function typeBadgeHtml(it, large) {
+    const m = typeBadgeMeta(it);
+    const sz = large ? 16 : 14;
+    return '<span class="sk-badge ' + m.cls + (large ? ' is-lg' : '') + '"><img src="assets/badges/' + m.icon + '" alt="" aria-hidden="true" width="' + sz + '" height="' + sz + '" class="sk-badge-ico" /><span>' + escHtml(m.label) + '</span></span>';
+  }
+
+  function catIconFile(dom) {
+    const k = dom || "uncategorized";
+    return DOMAIN_LABELS[k] ? (k + ".png") : "uncategorized.png";
+  }
+
+  function catBadgeHtml(dom, large, prefix) {
+    const k = DOMAIN_LABELS[dom] ? dom : "uncategorized";
+    const sz = large ? 16 : 14;
+    return '<span class="sk-badge b-cat-' + escHtml(k) + (large ? ' is-lg' : '') + '"><img src="assets/badges/' + escHtml(k) + '.png" alt="" aria-hidden="true" width="' + sz + '" height="' + sz + '" class="sk-badge-ico" /><span>' + escHtml((prefix || "") + domainLabel(k)) + '</span></span>';
+  }
+
+  function itemPrimaryIconSrc(it) {
+    const dom = it.domain_category || "uncategorized";
+    if (dom !== "uncategorized" && DOMAIN_LABELS[dom]) return "assets/badges/" + dom + ".png";
+    return "assets/badges/" + typeBadgeMeta(it).icon;
+  }
+
   function itemCompatBadges(it) {
     if (it.compat_badges && it.compat_badges.length) return it.compat_badges;
     const c = it.cli_compat || [];
@@ -1330,17 +1403,20 @@
           root.innerHTML = '<div class="detail-panel">' +
             '<div><button type="button" class="btn" id="btnCatBack">← ' + escHtml(pt() ? "Voltar" : "Back") + '</button></div>' +
             '<div class="row-wrap">' +
+              '<img src="' + escHtml(itemPrimaryIconSrc(it)) + '" alt="" aria-hidden="true" width="36" height="36" class="detail-badge-ico" />' +
               '<h1 class="page-h1">' + escHtml(it.name) + '</h1>' +
-              '<span class="cat-chip' + ((it.domain_category || "uncategorized") === "uncategorized" ? ' is-uncat' : '') + '">' + escHtml(domainLabel(it.domain_category)) + '</span>' +
+              typeBadgeHtml(it, true) +
+              catBadgeHtml(it.domain_category || "uncategorized", true) +
               '<span class="' + rel.cls + '">' + uiIcon(rel.icon, 14) + ' ' + escHtml(rel.lbl) + '</span>' +
-              (it.data_origin === "real_github_verified" ? '<span class="tag-ok">' + uiIcon("verified", 14) + ' ' + escHtml(originTagLabel(it.data_origin)) + '</span>' : '<span class="tag-neutral">' + escHtml(originTagLabel(it.data_origin)) + '</span>') +
+              (it.quarantine_required || (it.risk_flags && it.risk_flags.length) ? '<span class="tag-quar">' + uiIcon("quarantine", 14) + ' ' + escHtml(pt() ? "Quarentena" : "Quarantine") + '</span>' : '') +
+              (it.data_origin === "real_github_verified" || it.data_origin === "mcp_registry_verified" ? '<span class="tag-ok">' + uiIcon("verified", 14) + ' ' + escHtml(originTagLabel(it.data_origin)) + '</span>' : '<span class="tag-neutral">' + escHtml(originTagLabel(it.data_origin)) + '</span>') +
             '</div>' +
             '<p class="muted-note" style="margin:0;">' + escHtml(pt() ? it.short_desc_pt : it.short_desc_en) + '</p>' +
             '<div class="detail-box">' +
               '<strong>' + escHtml(pt() ? "Classificação auditável" : "Auditable classification") + '</strong>' +
-              '<div class="row-wrap">' +
-                '<span class="cat-chip' + ((it.domain_category || "uncategorized") === "uncategorized" ? ' is-uncat' : '') + '">' + escHtml((pt() ? "Principal: " : "Primary: ") + domainLabel(it.domain_category)) + '</span>' +
-                (it.secondary_categories && it.secondary_categories.length ? it.secondary_categories.map(function (sc2) { return '<span class="tag-neutral">' + escHtml((pt() ? "Secundária: " : "Secondary: ") + domainLabel(sc2)) + '</span>'; }).join("") : '') +
+              '<div class="badge-row">' +
+                catBadgeHtml(it.domain_category || "uncategorized", true, pt() ? "Principal: " : "Primary: ") +
+                (it.secondary_categories && it.secondary_categories.length ? it.secondary_categories.map(function (sc2) { return catBadgeHtml(sc2, false, pt() ? "Secundária: " : "Secondary: "); }).join("") : '') +
                 '<span class="tag-neutral mono">' + escHtml((pt() ? "Confiança: " : "Confidence: ") + (it.classification_confidence !== null && it.classification_confidence !== undefined ? Math.round(it.classification_confidence * 100) + "%" : "0%")) + '</span>' +
                 (it.classification_source ? '<span class="tag-neutral mono">' + escHtml(it.classification_source) + '</span>' : '') +
               '</div>' +
@@ -1356,9 +1432,9 @@
                 (it.description_from_metadata ? '<span class="tag-wait">' + escHtml(pt() ? "Resumo gerado por metadados" : "Summary from metadata") + '</span>' : '') +
                 '<a class="origin-link" href="' + escHtml(it.repo_url) + '" target="_blank" rel="noopener noreferrer">' + escHtml(it.repo_url) + '</a>' +
               '</div>' +
-              '<div class="row-wrap">' +
-                itemCompatBadges(it).map(function (b) { return '<span class="cli-chip">' + escHtml(compatBadgeText(b)) + '</span>'; }).join("") +
-                (it.compat_confidence !== null && it.compat_confidence !== undefined ? '<span class="tag-neutral mono">' + escHtml((pt() ? "Compat.: " : "Compat.: ") + Math.round(it.compat_confidence * 100) + "%") + '</span>' : '') +
+              '<div class="badge-row">' +
+                itemCompatBadges(it).map(function (b) { return compatBadgeHtml(b, true); }).join("") +
+                (it.compat_confidence !== null && it.compat_confidence !== undefined ? '<span class="tag-neutral mono">' + escHtml("Compat.: " + Math.round(it.compat_confidence * 100) + "%") + '</span>' : '') +
               '</div>' +
               (it.compat_evidence && it.compat_evidence.length ? '<div class="evidence-list">' + it.compat_evidence.map(function (ev) { return '<span class="tag-neutral mono">' + escHtml(ev) + '</span>'; }).join("") + '</div>' : '') +
             '</div>' +
@@ -1399,7 +1475,7 @@
           const sbBtn = document.getElementById("btnCatSendBuilder");
           if (sbBtn) sbBtn.onclick = function () {
             if (!state.builderSkills.some(function (s) { return s.name === it.name; })) {
-              state.builderSkills.push({ id: it.id, cat: it.category || "be3", icon: iconForCategory(it.category || "be3"), name: it.name, creator: it.creator, isLocal: false, desc: pt() ? it.short_desc_pt : it.short_desc_en, requiredMcp: null, selected: true, pinned: false, excluded: false });
+              state.builderSkills.push({ id: it.id, cat: it.category || "be3", domain_category: it.domain_category || "uncategorized", compat_badges: itemCompatBadges(it), icon: iconForCategory(it.category || "be3"), name: it.name, creator: it.creator, isLocal: false, desc: pt() ? it.short_desc_pt : it.short_desc_en, requiredMcp: null, selected: true, pinned: false, excluded: false });
             } else {
               state.builderSkills.forEach(function (s) { if (s.name === it.name) s.selected = true; });
             }
@@ -1506,27 +1582,27 @@
         (pageItems.length === 0
           ? '<div class="detail-panel empty-state-box"><img src="assets/branding/skillupe-penguin-09.png" alt="" aria-hidden="true" width="64" height="64" class="mascot-inline" /><p class="muted-note" style="margin:0;">' + escHtml(pt() ? "Nenhum item corresponde à busca e aos filtros atuais." : "No items match the current search and filters.") + '</p></div>'
           : '<div class="card-grid">' + pageItems.map(function (it) {
-              const rel = relationBadge(it);
-              const catIconMap = { fe1: "score", fe2: "audit", be3: "origin", sec4: "verified" };
-              const iconKind = it.tab === "plugins" ? "plugin" : (it.tab === "mods" ? "mod" : (it.tab === "connectors" ? "connector" : (catIconMap[it.category] || "pack")));
               const rawDesc = pt() ? it.short_desc_pt : it.short_desc_en;
               const shortDesc = rawDesc.length > 88 ? rawDesc.slice(0, 85).trim() + "..." : rawDesc;
               const dom = it.domain_category || "uncategorized";
-              const badgesHtml = itemCompatBadges(it).slice(0, 2).map(function (b) {
-                return '<span class="tag-neutral mono">' + escHtml(compatBadgeText(b)) + '</span>';
-              }).join("");
-              return '<button type="button" class="catalog-card' + (it.quarantine_required || (it.risk_flags && it.risk_flags.length) ? ' is-risk' : '') + ' js-open-cat" data-id="' + escHtml(it.id) + '">' +
+              const isRisk = Boolean(it.quarantine_required || (it.risk_flags && it.risk_flags.length));
+              const isVer = it.data_origin === "real_github_verified" || it.data_origin === "mcp_registry_verified";
+              return '<button type="button" class="catalog-card' + (isRisk ? ' is-risk' : '') + ' js-open-cat" data-id="' + escHtml(it.id) + '">' +
                 '<div class="node-head" style="width:100%;align-items:center;">' +
-                  '<span class="card-icon-lg" aria-hidden="true">' + uiIcon(iconKind, 22) + '</span>' +
-                  '<div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:4px;">' +
+                  '<span class="card-icon-lg" aria-hidden="true"><img src="' + escHtml(itemPrimaryIconSrc(it)) + '" alt="" aria-hidden="true" width="28" height="28" class="card-badge-ico" /></span>' +
+                  '<div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:5px;">' +
                     '<strong class="mono" style="overflow-wrap:anywhere;">' + escHtml(it.name) + '</strong>' +
-                    '<div class="row-wrap"><span class="cat-chip' + (dom === "uncategorized" ? ' is-uncat' : '') + '">' + escHtml(domainLabel(dom)) + '</span><span class="' + rel.cls + '">' + uiIcon(rel.icon, 13) + ' ' + escHtml(rel.lbl) + '</span></div>' +
+                    '<div class="badge-row">' +
+                      primaryCompatBadgeHtml(itemCompatBadges(it), false) +
+                      typeBadgeHtml(it, false) +
+                      catBadgeHtml(dom, false) +
+                    '</div>' +
                   '</div>' +
                 '</div>' +
                 '<span style="font-size:12.5px;color:var(--text-primary);">' + escHtml(shortDesc) + '</span>' +
                 '<div class="row-wrap">' +
-                  badgesHtml +
-                  '<span class="meta-inline">' + (it.data_origin === "real_github_verified" || it.data_origin === "mcp_registry_verified" ? uiIcon("verified", 13) : uiIcon("origin", 13)) + ' ' + escHtml(originTagLabel(it.data_origin)) + '</span>' +
+                  (isRisk ? '<span class="tag-quar">' + uiIcon("quarantine", 13) + ' ' + escHtml(pt() ? "Quarentena" : "Quarantine") + '</span>' : '') +
+                  '<span class="meta-inline">' + (isVer ? uiIcon("verified", 13) : uiIcon("origin", 13)) + ' ' + escHtml(originTagLabel(it.data_origin)) + '</span>' +
                   (it.github_stars ? '<span class="meta-inline mono">' + uiIcon("star", 13) + ' ' + fmtNum(it.github_stars) + '</span>' : '') +
                 '</div>' +
               '</button>';
@@ -1575,7 +1651,8 @@
           const currentLocal = state.inventory.entries.find(function (e) { return e.name.toLowerCase() === (it.relation_target || it.name).toLowerCase(); });
           root.innerHTML = '<div class="detail-panel">' +
             '<div><button type="button" class="btn" id="btnQBack">← ' + escHtml(pt() ? "Voltar à Fila" : "Back to Queue") + '</button></div>' +
-            '<div class="row-wrap"><h1 class="page-h1">' + escHtml(it.name) + '</h1><span class="cat-chip' + ((it.domain_category || "uncategorized") === "uncategorized" ? ' is-uncat' : '') + '">' + escHtml(domainLabel(it.domain_category)) + '</span><span class="' + rel.cls + '">' + escHtml(rel.lbl) + '</span>' + (it.installed_in_sandbox ? '<span class="tag-ok">Sandbox OK</span>' : '') + '</div>' +
+            '<div class="row-wrap"><img src="' + escHtml(itemPrimaryIconSrc(it)) + '" alt="" aria-hidden="true" width="32" height="32" class="detail-badge-ico" /><h1 class="page-h1">' + escHtml(it.name) + '</h1>' + typeBadgeHtml(it, true) + catBadgeHtml(it.domain_category || "uncategorized", true) + '<span class="' + rel.cls + '">' + escHtml(rel.lbl) + '</span>' + (it.installed_in_sandbox ? '<span class="tag-ok">Sandbox OK</span>' : '') + '</div>' +
+            '<div class="badge-row">' + itemCompatBadges(it).map(function (b) { return compatBadgeHtml(b, true); }).join("") + '</div>' +
             '<div class="detail-box"><span class="meta-inline">' + uiIcon("origin", 14) + ' <strong class="mono">' + escHtml(it.repo || it.creator || "") + '</strong></span>' + (it.risk_flags && it.risk_flags.length ? it.risk_flags.map(function (rf) { return '<span class="tag-quar">• ' + escHtml(rf) + '</span>'; }).join("") : '') + '</div>' +
             '<div class="detail-box"><strong>' + escHtml(t.qCompareTitle) + '</strong><div class="compare-grid">' +
               '<div class="detail-box"><strong>' + escHtml(pt() ? "Instalado atual" : "Currently installed") + '</strong><span>' + escHtml(currentLocal ? currentLocal.name + " (" + currentLocal.source + ")" : (pt() ? "Não instalado" : "Not installed")) + '</span></div>' +
@@ -1611,7 +1688,7 @@
           const sb = document.getElementById("btnQSendBuilder");
           if (sb) sb.onclick = function () {
             if (!state.builderSkills.some(function (s) { return s.name === it.name; })) {
-              state.builderSkills.push({ id: it.id, cat: "fe2", icon: "shield", name: it.name, creator: it.creator, isLocal: false, desc: pt() ? it.relation_reason_pt : it.relation_reason_en, requiredMcp: null, selected: true, pinned: false, excluded: false });
+              state.builderSkills.push({ id: it.id, cat: "fe2", domain_category: it.domain_category || "uncategorized", compat_badges: itemCompatBadges(it), icon: "shield", name: it.name, creator: it.creator, isLocal: false, desc: pt() ? it.relation_reason_pt : it.relation_reason_en, requiredMcp: null, selected: true, pinned: false, excluded: false });
             }
             state.view = "builder"; state.queueDetailId = null; renderAll();
           };
@@ -1636,8 +1713,9 @@
               const rel = relationBadge(it);
               const dom = it.domain_category || "uncategorized";
               return '<button type="button" class="catalog-card' + (it.quarantine_required || (it.risk_flags && it.risk_flags.length) ? ' is-risk' : '') + ' js-open-q" data-id="' + escHtml(it.id) + '">' +
-                '<div class="space-between"><strong class="mono">' + escHtml(it.name) + '</strong><span class="' + rel.cls + '">' + escHtml(rel.lbl) + '</span></div>' +
-                '<div class="row-wrap"><span class="cat-chip' + (dom === "uncategorized" ? ' is-uncat' : '') + '">' + escHtml(domainLabel(dom)) + '</span><span class="muted-note mono">' + escHtml(it.repo || it.creator || "") + '</span></div>' +
+                '<div class="space-between"><div class="row-wrap"><img src="' + escHtml(itemPrimaryIconSrc(it)) + '" alt="" aria-hidden="true" width="24" height="24" class="node-badge-ico" /><strong class="mono">' + escHtml(it.name) + '</strong></div><span class="' + rel.cls + '">' + escHtml(rel.lbl) + '</span></div>' +
+                '<div class="badge-row">' + primaryCompatBadgeHtml(itemCompatBadges(it), false) + typeBadgeHtml(it, false) + catBadgeHtml(dom, false) + '</div>' +
+                '<span class="muted-note mono">' + escHtml(it.repo || it.creator || "") + '</span>' +
                 '<span class="muted-note">' + escHtml((pt() ? it.relation_reason_pt : it.relation_reason_en) || (pt() ? "Item adicionado à fila para revisão segura." : "Item queued for safe review.")) + '</span>' +
                 (it.installed_in_sandbox ? '<span class="tag-ok" style="align-self:flex-start;">Sandbox OK</span>' : '') +
               '</button>';

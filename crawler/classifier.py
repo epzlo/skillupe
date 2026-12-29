@@ -326,10 +326,16 @@ def infer_cli_compatibility(
 ) -> dict:
     """
     Infere compatibilidade por CLI com evidencia verificavel (nunca chute).
-    Regras:
-      - TODOS somente quando houver evidencia de protocolo aberto MCP ou formato padrao SKILL.md
-        sem acoplamento exclusivo a um unico CLI.
-      - CLAUDE, AGY, CODEX e GENERICO exigem evidencia explicita de formato, manifesto, caminho ou metadados.
+    Regras (Etapa 5 - revisao estrita de TODOS):
+      - TODOS somente quando houver:
+          (a) protocolo aberto MCP comprovadamente suportado pelos 3 CLIs principais, OU
+          (b) evidencia explicita de suporte aos 3 CLIs principais (claude + agy + codex)
+              sem acoplamento exclusivo a um unico CLI.
+      - Formato aberto SKILL.md isolado NAO garante funcionamento igual nos 3 CLIs:
+          - com evidencia de 1 ou 2 CLIs -> recebe somente as badges especificas comprovadas;
+          - sem evidencia de nenhum CLI especifico -> recebe GENERICO (confianca 0.62) com
+            evidencia 'format:agentskills.io-SKILL.md' + 'evidence:no-explicit-cli-target'.
+      - CLAUDE, AGY e CODEX exigem evidencia explicita de caminho, manifesto, topico ou metadados.
     """
     fm = frontmatter or {}
     low_path = (path or "").lower()
@@ -351,11 +357,14 @@ def infer_cli_compatibility(
         ev.append("protocol:mcp-open-standard")
         if data_origin == "mcp_registry_verified":
             ev.append("source:registry.modelcontextprotocol.io")
+            conf = 0.92
+        else:
+            conf = 0.86
         return {
             "cli_compat": ["claude", "agy", "codex", "generic"],
             "compat_badges": ["TODOS"],
             "compat_evidence": ev,
-            "compat_confidence": 0.92,
+            "compat_confidence": conf,
         }
 
     # 2. Plugin com manifesto especifico do Claude Code (.claude-plugin/plugin.json)
@@ -368,12 +377,13 @@ def infer_cli_compatibility(
         if "codex" in blob or "openai-codex" in blob:
             clis.add("codex")
             ev.append("meta:codex")
-        badges = _badges_from_clis(clis)
+        # Plugin com manifesto .claude-plugin nao vira TODOS automaticamente: mantem badges especificas comprovadas
+        badges = _badges_from_clis(clis, allow_todos=False)
         return {
             "cli_compat": sorted(clis),
             "compat_badges": badges,
             "compat_evidence": ev,
-            "compat_confidence": 0.95,
+            "compat_confidence": 0.95 if len(clis) == 1 else 0.88,
         }
 
     # 3. Mod de CLI (sem formato padrao; exige evidencia explicita do CLI alvo)
@@ -395,7 +405,7 @@ def infer_cli_compatibility(
             conf = 0.80
         return {
             "cli_compat": sorted(clis),
-            "compat_badges": _badges_from_clis(clis),
+            "compat_badges": _badges_from_clis(clis, allow_todos=False),
             "compat_evidence": ev,
             "compat_confidence": conf,
         }
@@ -420,36 +430,59 @@ def infer_cli_compatibility(
         clis.add("agy")
         ev.append("path:.gemini/" if has_agy_only_path else "meta:antigravity")
 
-    # Formato padrao aberto agentskills.io (SKILL.md com frontmatter YAML valido)
-    # Sem acoplamento exclusivo a .claude/ ou .codex/ de ferramenta proprietaria
-    if is_standard_skill_md and not (has_claude_only_path or has_codex_only_path or has_agy_only_path):
-        clis.add("generic")
+    has_all_three = {"claude", "agy", "codex"}.issubset(clis)
+    exclusive_path = has_claude_only_path or has_codex_only_path or has_agy_only_path
+
+    if is_standard_skill_md and not exclusive_path:
         ev.append("format:agentskills.io-SKILL.md")
-        # Se tem formato padrao aberto e evidencia multi-CLI (ou nenhuma restricao exclusiva a um CLI)
-        if not (explicit_claude and not explicit_codex and not explicit_agy and "claude-code-plugin" in topics):
-            if "agent-skills" in topics or (explicit_claude and explicit_codex) or (len(clis) >= 2 and not has_claude_only_path):
-                clis.update({"claude", "agy", "codex", "generic"})
-                ev.append("standard:cross-cli-agent-skills")
+        if has_all_three:
+            clis.add("generic")
+            ev.append("verified:all-3-clis-referenced")
+            return {
+                "cli_compat": sorted(clis),
+                "compat_badges": ["TODOS"],
+                "compat_evidence": ev[:5],
+                "compat_confidence": 0.90,
+            }
+        if not clis:
+            # Formato aberto sem evidencia de CLI especifico: GENERICO (nunca chute de TODOS)
+            clis.add("generic")
+            ev.append("evidence:no-explicit-cli-target")
+            return {
+                "cli_compat": ["generic"],
+                "compat_badges": ["GENÉRICO"],
+                "compat_evidence": ev[:5],
+                "compat_confidence": 0.62,
+            }
+        # Tem 1 ou 2 CLIs comprovados: mostra apenas os comprovados (sem inflar para TODOS)
+        return {
+            "cli_compat": sorted(clis),
+            "compat_badges": _badges_from_clis(clis, allow_todos=False),
+            "compat_evidence": ev[:5],
+            "compat_confidence": 0.84,
+        }
 
     if not clis:
         clis.add("generic")
         ev.append("fallback:generic-unverified")
         conf = 0.40
-    elif len(clis) == 4:
-        conf = 0.88 if "standard:cross-cli-agent-skills" in ev else 0.82
+    elif has_all_three and not exclusive_path:
+        clis.add("generic")
+        ev.append("verified:all-3-clis-referenced")
+        conf = 0.84
     else:
         conf = 0.85
 
     return {
         "cli_compat": sorted(clis),
-        "compat_badges": _badges_from_clis(clis),
+        "compat_badges": _badges_from_clis(clis, allow_todos=(has_all_three and not exclusive_path)),
         "compat_evidence": ev[:5],
         "compat_confidence": conf,
     }
 
 
-def _badges_from_clis(clis: set[str]) -> list[str]:
-    if {"claude", "agy", "codex", "generic"}.issubset(clis):
+def _badges_from_clis(clis: set[str], allow_todos: bool = True) -> list[str]:
+    if allow_todos and {"claude", "agy", "codex"}.issubset(clis):
         return ["TODOS"]
     out = []
     if "claude" in clis:

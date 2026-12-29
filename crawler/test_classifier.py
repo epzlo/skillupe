@@ -153,6 +153,39 @@ class TestClassifierV2(unittest.TestCase):
         )
         self.assertEqual(c_codex["compat_badges"], ["CODEX"])
 
+        # Skill SKILL.md apenas com evidencia de Claude NAO pode ser promovida para TODOS
+        c_claude_only = cl.infer_cli_compatibility(
+            item_type="skill",
+            path="skills/deploy/SKILL.md",
+            frontmatter={"name": "deploy"},
+            repo_topics=["agent-skills", "claude-code"],
+            description="Deploy helper for Claude Code",
+        )
+        self.assertEqual(c_claude_only["compat_badges"], ["CLAUDE"])
+        self.assertNotIn("TODOS", c_claude_only["compat_badges"])
+
+        # Skill SKILL.md sem evidencia de nenhum CLI especifico vai para GENERICO (nunca TODOS)
+        c_open_only = cl.infer_cli_compatibility(
+            item_type="skill",
+            path="skills/notes/SKILL.md",
+            frontmatter={"name": "notes"},
+            repo_topics=["agent-skills"],
+            description="Organize markdown notes",
+        )
+        self.assertEqual(c_open_only["compat_badges"], ["GENÉRICO"])
+        self.assertLess(c_open_only["compat_confidence"], 0.70)
+
+        # Skill SKILL.md com evidencia explicita dos 3 CLIs recebe TODOS
+        c_all3 = cl.infer_cli_compatibility(
+            item_type="skill",
+            path="skills/audit/SKILL.md",
+            frontmatter={"name": "audit"},
+            repo_topics=["claude-code", "codex", "antigravity"],
+            description="Works across Claude Code, Codex and Antigravity",
+        )
+        self.assertEqual(c_all3["compat_badges"], ["TODOS"])
+        self.assertGreaterEqual(c_all3["compat_confidence"], 0.85)
+
     def test_metadata_summary_for_missing_description(self):
         pt, en, from_meta = cl.build_metadata_summary({
             "item_type": "skill",
