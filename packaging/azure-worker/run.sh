@@ -44,6 +44,11 @@ case "$MODE" in
 esac
 cd "$REPO/crawler"
 python3 build_bundled_snapshot.py --in-dir "$RAW" --out-dir "$FINAL" --mcp-pages 4 --limit-mods 60
+if [ -x "$BASE/translate-venv/bin/python" ]; then
+  "$BASE/translate-venv/bin/python" "$REPO/crawler/translator.py" --snapshot-dir "$FINAL" --cache-file "$BASE/state/translation_cache_en_pt.json" --batch-size 64
+else
+  echo "Aviso: translate-venv ausente em $BASE/translate-venv; mantendo fallback honesto em ingles."
+fi
 (cd "$FINAL" && sha256sum -c SHA256SUMS)
 python3 supabase_sync.py push --snapshot-dir "$FINAL" --batch-size 200
 EXPORT="$BASE/snapshots/export-check-$STAMP"

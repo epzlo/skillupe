@@ -232,6 +232,60 @@ fn queue_rollback_replaced(item_id: String) -> queue::QueueInstallResult {
     queue::rollback_replaced_item(&queue_store_dir(), &queue_sandbox_dir(), &item_id)
 }
 
+pub fn validate_external_url(raw: &str) -> Result<String, String> {
+    let url = raw.trim();
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("Apenas links http:// ou https:// são permitidos.".to_string());
+    }
+    if url.len() > 2048 || url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("URL inválida ou com caracteres não permitidos.".to_string());
+    }
+    Ok(url.to_string())
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    let valid = validate_external_url(&url)?;
+    #[cfg(target_os = "linux")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(&valid);
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("open");
+        c.arg(&valid);
+        c
+    };
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", "start", "", &valid]);
+        c
+    };
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Não foi possível abrir o navegador padrão: {}", e))?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod external_url_tests {
+    use super::validate_external_url;
+
+    #[test]
+    fn test_validate_external_url_allows_https_and_blocks_unsafe_schemes() {
+        assert!(validate_external_url("https://github.com/epzlo/skillupe").is_ok());
+        assert!(validate_external_url("http://example.com/docs").is_ok());
+        assert!(validate_external_url("file:///etc/passwd").is_err());
+        assert!(validate_external_url("javascript:alert(1)").is_err());
+        assert!(validate_external_url("https://github.com/epzlo/skillupe; rm -rf /").is_err());
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -261,7 +315,8 @@ pub fn run() {
             queue_add_item,
             queue_remove_item,
             queue_install_sandbox,
-            queue_rollback_replaced
+            queue_rollback_replaced,
+            open_external_url
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o aplicativo Skillupe");

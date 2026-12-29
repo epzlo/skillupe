@@ -413,6 +413,43 @@
     return picked;
   }
 
+  function actIco(name, sz) {
+    const s = sz || 16;
+    return '<img src="assets/badges/' + name + '.png" alt="" aria-hidden="true" width="' + s + '" height="' + s + '" class="act-ico" />';
+  }
+
+  function clisToBadges(clis) {
+    const str = (clis || []).join(" ").toLowerCase();
+    const out = [];
+    if (str.indexOf("claude") !== -1) out.push("CLAUDE");
+    if (str.indexOf("antigravity") !== -1 || str.indexOf("agy") !== -1) out.push("AGY");
+    if (str.indexOf("codex") !== -1) out.push("CODEX");
+    return normalizedCompatBadges(out);
+  }
+
+  let extToastTimer = null;
+  function showExtToast(msg) {
+    const el = document.getElementById("extLinkToast");
+    if (!el) return;
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(extToastTimer);
+    extToastTimer = setTimeout(function () { el.hidden = true; }, 4500);
+  }
+
+  document.addEventListener("click", function (ev) {
+    const a = ev.target && ev.target.closest ? ev.target.closest('a[href^="http://"], a[href^="https://"]') : null;
+    if (!a) return;
+    const url = a.getAttribute("href");
+    if (!url) return;
+    if (hasTauri()) {
+      ev.preventDefault();
+      window.__TAURI__.core.invoke("open_external_url", { url: url }).catch(function (err) {
+        showExtToast((pt() ? "Falha ao abrir link externo: " : "Failed to open external link: ") + String(err));
+      });
+    }
+  });
+
   function uiIcon(kind, size) {
     const sz = size || 16;
     const pngMap = {
@@ -647,7 +684,11 @@
     document.getElementById("popCreator").textContent = sk.creator;
     document.getElementById("popLblStars").textContent = t.popStars;
     document.getElementById("popStars").textContent = sk.isLocal ? t.invStLocal : t.invStTracked;
-    document.getElementById("popBtnClose").textContent = t.popClose;
+    const bPopClose = document.getElementById("popBtnClose");
+    bPopClose.className = "btn icon-only-btn js-tip-target";
+    bPopClose.setAttribute("aria-label", t.popClose);
+    bPopClose.setAttribute("data-tip", t.popClose);
+    bPopClose.innerHTML = actIco("act-close", 16);
 
     popEl.hidden = false;
     const margin = 12;
@@ -695,8 +736,9 @@
     const compatList = sk.compat_badges && sk.compat_badges.length ? sk.compat_badges : ["GENÉRICO"];
     const acts = ['<button type="button" class="btn js-sel" data-id="' + escHtml(sk.id) + '" data-focus-key="sel-' + escHtml(sk.id) + '">' + escHtml(sk.selected ? t.btnRemove : t.btnAdd) + '</button>'];
     if (!sk.selected && (rec || sk.pinned)) {
-      acts.push('<button type="button" class="btn js-pin" data-id="' + escHtml(sk.id) + '" data-focus-key="pin-' + escHtml(sk.id) + '">' + escHtml(sk.pinned ? t.btnUnpin : t.btnPin) + '</button>');
-      acts.push('<button type="button" class="btn js-exc" data-id="' + escHtml(sk.id) + '" data-focus-key="exc-' + escHtml(sk.id) + '">' + escHtml(t.btnExcl) + '</button>');
+      const pinLbl = sk.pinned ? t.btnUnpin : t.btnPin;
+      acts.push('<button type="button" class="btn icon-only-btn js-pin js-tip-target" data-id="' + escHtml(sk.id) + '" data-focus-key="pin-' + escHtml(sk.id) + '" aria-label="' + escHtml(pinLbl) + '" data-tip="' + escHtml(pinLbl) + '">' + actIco(sk.pinned ? "act-unpin" : "act-pin", 16) + '</button>');
+      acts.push('<button type="button" class="btn icon-only-btn js-exc js-tip-target" data-id="' + escHtml(sk.id) + '" data-focus-key="exc-' + escHtml(sk.id) + '" aria-label="' + escHtml(t.btnExcl) + '" data-tip="' + escHtml(t.btnExcl) + '">' + actIco("act-exclude", 16) + '</button>');
     }
     return '<article class="' + cls + '">' +
       '<div class="node-head">' +
@@ -720,9 +762,9 @@
     bHook.setAttribute("aria-expanded", state.hookDrawerOpen ? "true" : "false");
     document.getElementById("hookDrawer").hidden = !state.hookDrawerOpen;
     if (!hk.supported) {
-      bHook.textContent = t.hookBtnNA;
+      bHook.innerHTML = actIco("act-hook", 16) + '<span>' + escHtml(t.hookBtnNA) + '</span>';
     } else {
-      bHook.textContent = (hk.installed ? t.hookBtnOn : t.hookBtnOff).replace("{cli}", cliLabel());
+      bHook.innerHTML = actIco("act-hook", 16) + '<span>' + escHtml((hk.installed ? t.hookBtnOn : t.hookBtnOff).replace("{cli}", cliLabel())) + '</span>';
     }
     document.getElementById("hookTitle").textContent = t.hookTitle.replace("{cli}", cliLabel());
     document.getElementById("hookDesc").textContent = hk.note;
@@ -745,13 +787,17 @@
 
     // Manifest drawer
     const bMan = document.getElementById("btnToggleManifest");
-    bMan.textContent = state.manifestOpen ? t.manOpen : t.manClosed.replace("{n}", String(sel.length));
+    bMan.innerHTML = actIco("act-manifest", 16) + '<span>' + escHtml(state.manifestOpen ? t.manOpen : t.manClosed.replace("{n}", String(sel.length))) + '</span>';
     bMan.setAttribute("aria-expanded", state.manifestOpen ? "true" : "false");
     document.getElementById("manifestDrawer").hidden = !state.manifestOpen;
     document.getElementById("builderGrid").classList.toggle("manifest-open", state.manifestOpen);
 
     document.getElementById("expTitle").textContent = t.expTitle;
-    document.getElementById("btnCloseManifest").textContent = t.btnCloseMan;
+    const bCloseMan = document.getElementById("btnCloseManifest");
+    bCloseMan.className = "btn icon-only-btn js-tip-target";
+    bCloseMan.setAttribute("aria-label", t.btnCloseMan);
+    bCloseMan.setAttribute("data-tip", t.btnCloseMan);
+    bCloseMan.innerHTML = actIco("act-close", 16);
     document.getElementById("lblPackName").textContent = t.lblPackName;
     const inpName = document.getElementById("inputPackName");
     if (document.activeElement !== inpName) inpName.value = state.packName;
@@ -817,7 +863,7 @@
         : "");
     const blkEl = document.getElementById("writeBlockReason");
     const btnW = document.getElementById("btnGenerateMd");
-    btnW.textContent = hasTauri() ? t.btnWriteReal : t.btnWriteSim;
+    btnW.innerHTML = actIco("act-generate-pack", 16) + '<span>' + escHtml(hasTauri() ? t.btnWriteReal : t.btnWriteSim) + '</span>';
     blkEl.hidden = !blk;
     blkEl.textContent = blk;
     btnW.disabled = Boolean(blk);
@@ -833,7 +879,11 @@
       bakEl.hidden = !state.writeResult.backup_path;
       bakEl.textContent = state.writeResult.backup_path ? t.backupTpl.replace("{path}", state.writeResult.backup_path) : "";
       document.getElementById("readySyntaxLine").textContent = state.writeResult.activation_command;
-      document.getElementById("btnCopyCmd").textContent = t.btnCopy;
+      const bCopy = document.getElementById("btnCopyCmd");
+      bCopy.className = "btn icon-only-btn js-tip-target";
+      bCopy.setAttribute("aria-label", t.btnCopy);
+      bCopy.setAttribute("data-tip", t.btnCopy);
+      bCopy.innerHTML = actIco("act-copy", 16);
       const extra = (state.writeResult.pending_reasons || []).join(" ");
       document.getElementById("readyStopLine").textContent = (extra ? extra + " " : "") + t.stopTpl.replace("{stop}", state.writeResult.stop_phrase);
     } else {
@@ -854,13 +904,17 @@
 
     const bSite = document.getElementById("btnGoalSiteAll");
     const bFe = document.getElementById("btnGoalFeOnly");
-    bSite.textContent = t.goalSiteAll; bSite.setAttribute("aria-pressed", !state.feOnly ? "true" : "false");
-    bFe.textContent = t.goalFeOnly; bFe.setAttribute("aria-pressed", state.feOnly ? "true" : "false");
+    bSite.innerHTML = actIco("act-site-all", 16) + '<span>' + escHtml(t.goalSiteAll) + '</span>';
+    bSite.setAttribute("aria-pressed", !state.feOnly ? "true" : "false");
+    bFe.innerHTML = actIco("act-fe-only", 16) + '<span>' + escHtml(t.goalFeOnly) + '</span>';
+    bFe.setAttribute("aria-pressed", state.feOnly ? "true" : "false");
 
     const bStd = document.getElementById("btnViewStd");
     const bDiag = document.getElementById("btnViewDiag");
-    bStd.textContent = t.viewStd; bStd.setAttribute("aria-pressed", state.builderMode === "standard" ? "true" : "false");
-    bDiag.textContent = t.viewDiag; bDiag.setAttribute("aria-pressed", state.builderMode === "diagram" ? "true" : "false");
+    bStd.innerHTML = actIco("act-view-grid", 16) + '<span>' + escHtml(t.viewStd) + '</span>';
+    bStd.setAttribute("aria-pressed", state.builderMode === "standard" ? "true" : "false");
+    bDiag.innerHTML = actIco("act-view-diagram", 16) + '<span>' + escHtml(t.viewDiag) + '</span>';
+    bDiag.setAttribute("aria-pressed", state.builderMode === "diagram" ? "true" : "false");
     document.getElementById("diagramView").hidden = state.builderMode !== "diagram";
     document.getElementById("standardView").hidden = state.builderMode !== "standard";
 
@@ -1331,11 +1385,11 @@
               (it.last_error ? '<div class="detail-box"><span class="tag-quar">' + escHtml(it.last_error) + '</span></div>' : '') +
               (state.updaterMsg ? '<div class="detail-box"><span class="tag-ok">' + escHtml(state.updaterMsg) + '</span></div>' : '') +
               '<div class="row-wrap">' +
-                (it.status === "quarantine" ? '<button type="button" class="btn-primary" id="btnSbApproveQuar">' + escHtml(t.updApproveQuar) + '</button><button type="button" class="btn" id="btnSbIgnore">' + escHtml(t.updIgnoreVer) + '</button>' : '') +
-                (it.status === "update_available" ? '<button type="button" class="btn-primary" id="btnSbApply">' + escHtml(t.updApplyNow) + '</button><button type="button" class="btn" id="btnSbIgnore">' + escHtml(t.updIgnoreVer) + '</button>' : '') +
-                (it.status === "in_use" ? '<button type="button" class="btn-primary" id="btnSbApplyInUse">' + escHtml(t.updApplyInUse) + '</button>' : '') +
-                (it.status === "local_edit" ? '<button type="button" class="btn-primary" id="btnSbEditBackup">' + escHtml(t.updOptBackup) + '</button><button type="button" class="btn" id="btnSbEditDiscard">' + escHtml(t.updOptDiscard) + '</button><button type="button" class="btn" id="btnSbEditPin">' + escHtml(t.updOptPin) + '</button>' : '') +
-                (it.snapshot_path ? '<button type="button" class="btn" id="btnSbRollback">' + escHtml(t.updRollback) + '</button>' : '') +
+                (it.status === "quarantine" ? '<button type="button" class="btn-primary" id="btnSbApproveQuar">' + actIco("act-update", 16) + '<span>' + escHtml(t.updApproveQuar) + '</span></button><button type="button" class="btn" id="btnSbIgnore">' + escHtml(t.updIgnoreVer) + '</button>' : '') +
+                (it.status === "update_available" ? '<button type="button" class="btn-primary" id="btnSbApply">' + actIco("act-update", 16) + '<span>' + escHtml(t.updApplyNow) + '</span></button><button type="button" class="btn" id="btnSbIgnore">' + escHtml(t.updIgnoreVer) + '</button>' : '') +
+                (it.status === "in_use" ? '<button type="button" class="btn-primary" id="btnSbApplyInUse">' + actIco("act-update", 16) + '<span>' + escHtml(t.updApplyInUse) + '</span></button>' : '') +
+                (it.status === "local_edit" ? '<button type="button" class="btn-primary" id="btnSbEditBackup">' + actIco("act-update", 16) + '<span>' + escHtml(t.updOptBackup) + '</span></button><button type="button" class="btn" id="btnSbEditDiscard">' + escHtml(t.updOptDiscard) + '</button><button type="button" class="btn" id="btnSbEditPin">' + escHtml(t.updOptPin) + '</button>' : '') +
+                (it.snapshot_path ? '<button type="button" class="btn" id="btnSbRollback">' + actIco("act-rollback", 16) + '<span>' + escHtml(t.updRollback) + '</span></button>' : '') +
               '</div>' +
             '</div>';
             document.getElementById("btnSbBack").onclick = function () { state.sandboxDetailId = null; state.updaterMsg = ""; renderAll(); };
@@ -1366,24 +1420,34 @@
             '<div class="row-wrap">' +
               '<label for="netModeSelect" class="sr-only">Rede</label>' +
               '<select id="netModeSelect" class="cli-select"><option value="online">Online</option><option value="offline">Offline</option><option value="rate_limit">Rate limit</option></select>' +
-              '<button type="button" class="btn-primary" id="btnUpdCheckNow">' + escHtml(t.updCheckBtn) + '</button>' +
-              '<button type="button" class="btn" id="btnUpdReset">' + escHtml(t.updResetBtn) + '</button>' +
+              '<button type="button" class="btn-primary" id="btnUpdCheckNow">' + actIco("act-update", 16) + '<span>' + escHtml(t.updCheckBtn) + '</span></button>' +
+              '<button type="button" class="btn" id="btnUpdReset">' + actIco("act-rollback", 16) + '<span>' + escHtml(t.updResetBtn) + '</span></button>' +
             '</div>' +
           '</div>' +
           '<div class="detail-box"><span class="muted-note">' + escHtml(t.updSafeNote) + '</span><span class="mono muted-note" style="font-size:12px;">' + escHtml(t.updCacheTs + fmtEpoch(ov.last_checked_epoch)) + '</span>' + (state.updaterMsg ? '<span class="tag-ok" style="align-self:flex-start;">' + escHtml(state.updaterMsg) + '</span>' : '') + '</div>' +
           '<div class="card-grid">' + sbRows.map(function (it) {
             const m = updStateMeta(it.status, it);
-            return '<button type="button" class="catalog-card' + (it.status === "quarantine" || it.status === "failed_safe" ? ' is-risk' : '') + ' js-open-sb" data-id="' + escHtml(it.id) + '">' +
-              '<div class="node-head" style="width:100%;align-items:center;">' +
-                '<span class="inv-icon-box" aria-hidden="true">' + skillIconSvg(m.icon) + '</span>' +
-                '<div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:4px;">' +
-                  '<strong class="mono" style="overflow-wrap:anywhere;">' + escHtml(it.name) + '</strong>' +
-                  '<span class="' + m.cls + '" style="align-self:flex-start;">' + escHtml(m.lbl) + '</span>' +
+            const isRisk = it.status === "quarantine" || it.status === "failed_safe";
+            const icoFile = isRisk ? "ui-quarantine.png" : (it.status === "auto_ok" ? "ui-verified.png" : "nav-inventory.png");
+            const shortDesc = it.description.length > 96 ? it.description.slice(0, 93).trim() + "..." : it.description;
+            return '<article class="catalog-card' + (isRisk ? ' is-risk' : '') + '">' +
+              '<button type="button" class="card-main-btn js-open-sb" data-id="' + escHtml(it.id) + '">' +
+                '<div class="node-head" style="width:100%;align-items:center;">' +
+                  '<span class="card-icon-lg" aria-hidden="true"><img src="assets/badges/' + icoFile + '" alt="" aria-hidden="true" width="28" height="28" class="card-badge-ico" /></span>' +
+                  '<div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:4px;">' +
+                    '<strong class="mono" style="overflow-wrap:anywhere;">' + escHtml(it.name) + '</strong>' +
+                    '<span class="' + m.cls + '" style="align-self:flex-start;">' + escHtml(m.lbl) + '</span>' +
+                  '</div>' +
                 '</div>' +
+                '<span style="font-size:12.5px;color:var(--text-primary);">' + escHtml(shortDesc) + '</span>' +
+                '<span class="muted-note mono">' + escHtml(it.origin) + '</span>' +
+              '</button>' +
+              '<div class="card-badge-footer">' +
+                compatBadgesSquareHtml(clisToBadges(it.clis)) +
+                typeBadgeSquareHtml({ item_type: "skill" }) +
+                (isRisk ? quarantineBadgeSquareHtml() : '') +
               '</div>' +
-              '<span class="muted-note">' + escHtml(it.clis.join(", ")) + '</span>' +
-              '<span style="font-size:12.5px;color:var(--text-primary);">' + escHtml(it.description) + '</span>' +
-            '</button>';
+            '</article>';
           }).join("") + '</div>';
         document.getElementById("netModeSelect").value = ov.network_mode;
         document.getElementById("netModeSelect").onchange = async function () {
@@ -1443,7 +1507,7 @@
             '<button type="button" class="btn" id="tabInvReal" aria-pressed="true">' + escHtml(t.invTabReal.replace("{n}", String(state.inventory.total_entries))) + '</button>' +
             '<button type="button" class="btn" id="tabInvSb" aria-pressed="false">' + escHtml(t.invTabSandbox) + '</button>' +
           '</div>' +
-          '<button type="button" class="btn" id="btnRescanInv">' + escHtml(t.invRescan) + '</button>' +
+          '<button type="button" class="btn" id="btnRescanInv">' + actIco("act-update", 16) + '<span>' + escHtml(t.invRescan) + '</span></button>' +
         '</div>' +
         '<details class="roots-details"><summary>' + escHtml(t.invRootsSummaryTpl.replace("{n}", String(state.inventory.scanned_roots.length)).replace("{ms}", String(state.inventory.scan_duration_ms))) + '</summary>' +
           '<p style="margin:6px 0 0;"><strong>' + (pt() ? 'Raízes varridas:' : 'Scanned roots:') + '</strong> ' + escHtml(rootsList) + '</p>' +
@@ -1453,20 +1517,26 @@
           const it = p.item;
           const badgeCls = it.is_local ? "tag-neutral" : "tag-ok";
           const badgeLbl = it.is_local ? t.invStLocal : t.invStTracked;
-          const icon = it.is_local ? "local_auth" : "verified";
-          const shortDesc = it.description.length > 88 ? it.description.slice(0, 85).trim() + "..." : it.description;
+          const icoFile = it.is_local ? "nav-inventory.png" : "ui-verified.png";
+          const shortDesc = it.description.length > 96 ? it.description.slice(0, 93).trim() + "..." : it.description;
           const homContext = it.separate_copy ? (" · " + it.real_path.split("/").slice(0, 3).join("/")) : "";
-          return '<button type="button" class="catalog-card js-open-inv-card" id="invCard-' + p.idx + '" data-idx="' + p.idx + '">' +
-            '<div class="node-head" style="width:100%;align-items:center;">' +
-              '<span class="card-icon-lg" aria-hidden="true">' + uiIcon(icon, 20) + '</span>' +
-              '<div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:4px;">' +
-                '<strong class="mono" style="overflow-wrap:anywhere;">' + escHtml(it.name) + '</strong>' +
-                '<div class="row-wrap"><span class="' + badgeCls + '">' + escHtml(badgeLbl) + '</span>' + (it.separate_copy ? '<span class="tag-wait">' + escHtml(t.invStHomonym) + '</span>' : '') + '</div>' +
+          return '<article class="catalog-card">' +
+            '<button type="button" class="card-main-btn js-open-inv-card" id="invCard-' + p.idx + '" data-idx="' + p.idx + '">' +
+              '<div class="node-head" style="width:100%;align-items:center;">' +
+                '<span class="card-icon-lg" aria-hidden="true"><img src="assets/badges/' + icoFile + '" alt="" aria-hidden="true" width="28" height="28" class="card-badge-ico" /></span>' +
+                '<div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:4px;">' +
+                  '<strong class="mono" style="overflow-wrap:anywhere;">' + escHtml(it.name) + '</strong>' +
+                  '<div class="row-wrap"><span class="' + badgeCls + '">' + escHtml(badgeLbl) + '</span>' + (it.separate_copy ? '<span class="tag-wait">' + escHtml(t.invStHomonym) + '</span>' : '') + '</div>' +
+                '</div>' +
               '</div>' +
+              '<span style="font-size:12.5px;color:var(--text-primary);">' + escHtml(shortDesc) + '</span>' +
+              '<span class="muted-note mono">' + escHtml(it.source + homContext) + '</span>' +
+            '</button>' +
+            '<div class="card-badge-footer">' +
+              compatBadgesSquareHtml(clisToBadges(it.clis)) +
+              typeBadgeSquareHtml({ item_type: "skill" }) +
             '</div>' +
-            '<span class="muted-note">' + escHtml(it.clis.join(", ") + homContext) + '</span>' +
-            '<span style="font-size:12.5px;color:var(--text-primary);">' + escHtml(shortDesc) + '</span>' +
-          '</button>';
+          '</article>';
         }).join("") + '</div>';
 
       document.getElementById("btnRescanInv").onclick = function () { loadFromTauri(); };
@@ -1523,7 +1593,7 @@
                 (it.source_registry ? '<span class="tag-neutral mono">' + escHtml(it.source_registry) + '</span>' : '') +
                 (it.license ? '<span class="tag-neutral mono">' + escHtml(it.license) + '</span>' : '') +
                 (it.description_from_metadata ? '<span class="tag-wait">' + escHtml(pt() ? "Resumo gerado por metadados" : "Summary from metadata") + '</span>' : '') +
-                '<a class="origin-link" href="' + escHtml(it.repo_url) + '" target="_blank" rel="noopener noreferrer">' + escHtml(it.repo_url) + '</a>' +
+                '<a class="origin-link js-tip-target" href="' + escHtml(it.repo_url) + '" target="_blank" rel="noopener noreferrer" aria-label="' + escHtml((pt() ? "Abrir origem externa: " : "Open external source: ") + it.repo_url) + '" data-tip="' + escHtml(pt() ? "Abrir no navegador padrão" : "Open in default browser") + '" style="display:inline-flex;align-items:center;gap:5px;">' + actIco("act-external-link", 15) + '<span>' + escHtml(it.repo_url) + '</span></a>' +
               '</div>' +
               '<div class="badge-row">' +
                 normalizedCompatBadges(itemCompatBadges(it)).map(function (b) { return compatBadgeHtml(b, true); }).join("") +
@@ -1555,8 +1625,8 @@
               }).join("") + '</tbody></table></details>' : '') +
             (it.forks_grouped && it.forks_grouped.length ? '<details class="roots-details"><summary><span class="meta-inline">' + uiIcon("fork", 15) + ' ' + escHtml(t.forksTitle.replace("{n}", String(it.forks_grouped.length))) + '</span></summary>' + it.forks_grouped.map(function (f) { return '<p style="margin:4px 0;"><strong class="mono">' + escHtml(f.repo) + '</strong>' + (f.is_canonical ? ' [Canônica provável]' : '') + ': ' + escHtml(f.basis) + '</p>'; }).join("") + '</details>' : '') +
             '<div class="row-wrap">' +
-              '<button type="button" class="btn-primary" id="btnCatAddQueue"' + (inQ ? ' disabled' : '') + '>' + uiIcon("queue", 15) + ' ' + escHtml(inQ ? t.btnInQueue : t.btnAddQueue) + '</button>' +
-              (it.tab === "skills" ? '<button type="button" class="btn" id="btnCatSendBuilder">' + uiIcon("pack", 15) + ' ' + escHtml(t.btnSendBuilder) + '</button>' : '') +
+              '<button type="button" class="btn-primary" id="btnCatAddQueue"' + (inQ ? ' disabled' : '') + '>' + actIco(inQ ? "act-queue-ok" : "act-queue-add", 16) + '<span>' + escHtml(inQ ? t.btnInQueue : t.btnAddQueue) + '</span></button>' +
+              (it.tab === "skills" ? '<button type="button" class="btn" id="btnCatSendBuilder">' + actIco("act-send-builder", 16) + '<span>' + escHtml(t.btnSendBuilder) + '</span></button>' : '') +
             '</div>' +
           '</div>';
           document.getElementById("btnCatBack").onclick = function () { state.catalogDetailId = null; renderAll(); };
@@ -1810,10 +1880,10 @@
             (it.safe_guide_pt ? '<div class="detail-box"><strong style="color:var(--brand-red-vivid);">' + escHtml(pt() ? "Guia seguro (sem patch automático)" : "Safe guide (no auto-patching)") + '</strong><span>' + escHtml(pt() ? it.safe_guide_pt : it.safe_guide_en) + '</span></div>' : '') +
             (state.queueMsg ? '<div class="detail-box"><span class="tag-ok">' + escHtml(state.queueMsg) + '</span></div>' : '') +
             '<div class="row-wrap">' +
-              '<button type="button" class="btn-primary" id="btnQInstOne">' + escHtml(t.qConfirmBtn) + '</button>' +
-              (it.archived_previous_path ? '<button type="button" class="btn" id="btnQRollback">' + escHtml(t.qRollbackRep) + '</button>' : '') +
-              (it.tab === "skills" ? '<button type="button" class="btn" id="btnQSendBuilder">' + escHtml(t.btnSendBuilder) + '</button>' : '') +
-              '<button type="button" class="btn" id="btnQRemove">' + escHtml(t.qRemoveBtn) + '</button>' +
+              '<button type="button" class="btn-primary" id="btnQInstOne">' + actIco("act-install", 16) + '<span>' + escHtml(t.qConfirmBtn) + '</span></button>' +
+              (it.archived_previous_path ? '<button type="button" class="btn" id="btnQRollback">' + actIco("act-rollback", 16) + '<span>' + escHtml(t.qRollbackRep) + '</span></button>' : '') +
+              (it.tab === "skills" ? '<button type="button" class="btn" id="btnQSendBuilder">' + actIco("act-send-builder", 16) + '<span>' + escHtml(t.btnSendBuilder) + '</span></button>' : '') +
+              '<button type="button" class="btn icon-only-btn js-tip-target" id="btnQRemove" aria-label="' + escHtml(t.qRemoveBtn) + '" data-tip="' + escHtml(t.qRemoveBtn) + '">' + actIco("act-exclude", 16) + '</button>' +
             '</div>' +
           '</div>';
           document.getElementById("btnQBack").onclick = function () { state.queueDetailId = null; state.queueMsg = ""; renderAll(); };
@@ -1853,9 +1923,9 @@
 
       root.innerHTML = '<div class="space-between">' +
           '<h1 class="page-h1">' + escHtml(t.navQueue) + ' (' + qItems.length + ')</h1>' +
-          (qItems.length ? '<button type="button" class="btn-primary" id="btnQBatchOpen">' + escHtml(t.qBatchBtn.replace("{n}", String(qItems.length))) + '</button>' : '') +
+          (qItems.length ? '<button type="button" class="btn-primary" id="btnQBatchOpen">' + actIco("act-install", 16) + '<span>' + escHtml(t.qBatchBtn.replace("{n}", String(qItems.length))) + '</span></button>' : '') +
         '</div>' +
-        (state.queueBatchConfirmOpen ? '<div class="detail-box"><strong>' + escHtml(t.qConfirmTitle) + '</strong><span class="muted-note">' + escHtml(t.qConfirmNote) + '</span><div class="row-wrap"><button type="button" class="btn-primary" id="btnQBatchConfirm">' + escHtml(t.qConfirmBtn) + '</button><button type="button" class="btn" id="btnQBatchCancel">' + escHtml(t.qCancelBtn) + '</button></div></div>' : '') +
+        (state.queueBatchConfirmOpen ? '<div class="detail-box"><strong>' + escHtml(t.qConfirmTitle) + '</strong><span class="muted-note">' + escHtml(t.qConfirmNote) + '</span><div class="row-wrap"><button type="button" class="btn-primary" id="btnQBatchConfirm">' + actIco("act-install", 16) + '<span>' + escHtml(t.qConfirmBtn) + '</span></button><button type="button" class="btn" id="btnQBatchCancel">' + escHtml(t.qCancelBtn) + '</button></div></div>' : '') +
         (state.queueMsg ? '<div class="detail-box"><span class="tag-ok">' + escHtml(state.queueMsg) + '</span></div>' : '') +
         (qItems.length === 0 ? '<div class="detail-panel empty-state-box"><img src="assets/branding/skillupe-penguin-09.png" alt="" aria-hidden="true" width="64" height="64" class="mascot-inline" /><p class="muted-note" style="margin:0;">' + escHtml(t.qEmpty) + '</p></div>'
           : '<div class="card-grid">' + qItems.map(function (it) {
@@ -1938,11 +2008,16 @@
     document.getElementById("navSettings").textContent = t.navSettings;
     document.getElementById("cntInv").textContent = String(state.inventory.total_entries);
     document.getElementById("cntQueue").textContent = String((state.queue.items || []).length);
-    document.getElementById("lblMenu").textContent = t.lblMenu;
+    const bMenu = document.getElementById("btnMenuToggle");
+    if (bMenu) { bMenu.setAttribute("aria-label", t.lblMenu); bMenu.setAttribute("data-tip", t.lblMenu); }
 
     const bCol = document.getElementById("btnCollapseSidebar");
-    bCol.textContent = state.sidebarCollapsed ? t.expandSide : t.collapseSide;
+    const colLbl = state.sidebarCollapsed ? t.expandSide : t.collapseSide;
+    bCol.setAttribute("aria-label", colLbl);
+    bCol.setAttribute("data-tip", colLbl);
     bCol.setAttribute("aria-pressed", state.sidebarCollapsed ? "true" : "false");
+    const icoCol = document.getElementById("icoCollapseSidebar");
+    if (icoCol) icoCol.src = state.sidebarCollapsed ? "assets/badges/act-sidebar-expand.png" : "assets/badges/act-sidebar-collapse.png";
     document.getElementById("appLayout").classList.toggle("sidebar-collapsed", state.sidebarCollapsed);
 
     document.getElementById("lblSearch").textContent = t.lblSearch;
@@ -1961,29 +2036,37 @@
     document.getElementById("cliSelect").value = state.cli;
 
     const pill = document.getElementById("btnHealthPill");
+    const pillTxt = document.getElementById("healthPillText") || pill;
     const ov = state.updater;
     pill.classList.remove("is-quar", "is-wait");
     if (ov && ov.network_mode !== "online") {
       pill.classList.add("is-wait");
-      pill.textContent = t.healthOfflineTpl
+      pillTxt.textContent = t.healthOfflineTpl
         .replace("{mode}", ov.network_mode === "offline" ? "Offline" : "Rate limit")
         .replace("{ts}", fmtEpoch(ov.last_checked_epoch));
     } else if (ov && ov.quarantine_count > 0) {
       pill.classList.add("is-quar");
-      pill.textContent = t.healthQuarTpl
+      pillTxt.textContent = t.healthQuarTpl
         .replace("{q}", String(ov.quarantine_count))
         .replace("{ok}", String(ov.auto_ok_count));
     } else if (ov) {
-      pill.textContent = t.healthUpdTpl
+      pillTxt.textContent = t.healthUpdTpl
         .replace("{ok}", String(ov.auto_ok_count))
         .replace("{av}", String(ov.update_available_count));
     } else {
       const healthTpl = state.inventory.is_simulated ? t.healthSimTpl : t.healthRealTpl;
-      pill.textContent = healthTpl
+      pillTxt.textContent = healthTpl
         .replace("{n}", String(state.inventory.total_entries))
         .replace("{t}", String(state.inventory.tracked_count));
     }
-    document.getElementById("btnLangToggle").textContent = t.langBtn;
+    const langBtn = document.getElementById("btnLangToggle");
+    const langTxt = document.getElementById("langBtnText");
+    if (langTxt) langTxt.textContent = t.langBtn;
+    if (langBtn) {
+      const lTip = pt() ? "Idioma atual: PT (trocar para EN)" : "Current language: EN (switch to PT)";
+      langBtn.setAttribute("aria-label", lTip);
+      langBtn.setAttribute("data-tip", lTip);
+    }
     document.getElementById("badgeAppVer").textContent = "v" + state.runtime.app_version;
     const repoLink = document.getElementById("linkGithubRepo");
     const profLink = document.getElementById("linkGithubProfile");

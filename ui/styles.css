@@ -247,7 +247,23 @@ input[type="checkbox"] {
   justify-content: center;
   gap: 6px;
 }
-.lang-btn { min-width: 44px; padding: 8px 10px; font-weight: 600; }
+.lang-btn { min-width: 58px; padding: 8px 10px; font-weight: 600; gap: 6px; }
+.icon-only-btn { min-width: 44px; min-height: 44px; padding: 8px; }
+.act-ico { display: inline-block; object-fit: contain; flex-shrink: 0; vertical-align: middle; }
+.ext-toast {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 240;
+  background-color: #1A080B;
+  color: #F5F5F5;
+  border: 1px solid var(--brand-red-vivid);
+  border-radius: var(--radius-panel);
+  padding: 10px 14px;
+  font-size: 13px;
+  max-width: min(380px, calc(100vw - 32px));
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.9);
+}
 .btn:hover, .lang-btn:hover { background: var(--bg-hover); border-color: var(--border-strong); }
 .btn[aria-pressed="true"] {
   background: var(--brand-red-subtle);

@@ -181,7 +181,7 @@
     "checksum_required": "SHA-256"
   },
   "catalog_file": "catalog.jsonl.gz",
-  "sha256": "aacc2b37b285c47c07e774776a51bc6e0f9a19ac19dec45cc5e57e27d4df0afb",
+  "sha256": "9076d085a104cb1c30e0668f60dde4debda35922193c19e23d7129bd64306df0",
   "taxonomy_version": "2.0.0",
   "reclassified_at_utc": "2026-12-29T16:00:57Z",
   "ecosystem_sources": {
@@ -210,5 +210,18 @@
     "TODOS": 2214,
     "AGY": 419,
     "GENÉRICO": 568
+  },
+  "translation_meta": {
+    "engine": "ctranslate2+sentencepiece",
+    "model_available": true,
+    "unavailable_reason": null,
+    "stats": {
+      "total": 7538,
+      "cache_hits": 0,
+      "translated_new": 7525,
+      "already_pt": 13,
+      "fallback_en": 0,
+      "placeholder_fallback": 25
+    }
   }
 }
