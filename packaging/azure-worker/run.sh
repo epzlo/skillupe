@@ -31,7 +31,8 @@ case "$MODE" in
   weekly)
     RAW="$BASE/snapshots/weekly-$STAMP"
     FINAL="$BASE/snapshots/weekly-final-$STAMP"
-    python3 "$REPO/crawler/crawl_github.py" --out "$RAW" --mode broad --limit-repos 1200 --max-skills-per-repo 0 --skip-contributors --state-dir "$BASE/state/weekly" --min-remaining 50 --wait-rate-limit "${TOKEN_ARGS[@]}"
+    # Limita a 250 repos por rodada semanal na VM B2ats v2 (MemoryMax=650M / Supabase Free 500 MB)
+    python3 "$REPO/crawler/crawl_github.py" --out "$RAW" --mode broad --limit-repos 250 --max-skills-per-repo 0 --skip-contributors --state-dir "$BASE/state/weekly" --min-remaining 50 --wait-rate-limit "${TOKEN_ARGS[@]}"
     ;;
   test)
     RAW="$REPO/snapshot-bundled"
