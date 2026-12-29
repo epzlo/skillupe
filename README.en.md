@@ -35,7 +35,7 @@ Multi-layer crawling across `1,199` of `1,200` candidate public GitHub repositor
 
 1. **Lightweight Embedded Snapshot (`snapshot-bundled/`, `12,000` items, `4.2 MB` gzipped):**
    - Includes `100%` of the `1,257` plugins, `100%` of the `100` mods, `100%` of the `333` MCP connectors, and the top `10,310` skills by auditable score (including `500` quarantine items).
-   - For `pt-BR`, `11,818` descriptions are translated (`5,342` cache hits + `6,476` new via offline CTranslate2 + SentencePiece), `136` were already in Portuguese, and `46` remain honest English fallbacks.
+   - For `pt-BR`, `11,799` descriptions are translated (`5,323` cache hits + `6,476` new via offline CTranslate2 + SentencePiece), `136` were already in Portuguese, and `65` remain honest English fallbacks.
 2. **Full Catalog Release Asset (`catalog-full.jsonl.gz`, `155,960` items, `33.08 MB` gzipped):**
    - Preserves all `155,960` items (`154,270` skills, `1,257` plugins, `100` mods, `333` MCP connectors, `40,471` grouped exact forks, `47,422` homonymous items, `13,119` quarantine-flagged, and `71,434` honestly `Uncategorized`), with `manifest-full.json` and `SHA256SUMS`.
 3. **Public Read-Only Supabase Database + Continuous Azure VM Worker:**
@@ -54,7 +54,7 @@ Technical details: [docs/CATALOG_DELIVERY.md](docs/CATALOG_DELIVERY.md) and [doc
    ```
    Official `v0.1.0-alpha` checksum (`82.66 MiB` / `83 MB`):
    ```text
-   382340e8eb47d360fc28dc626a3f5da126ed589af219a3939d32c246c10548d3  Skillupe_0.1.0_amd64.AppImage
+   031869e08368bf1a1667039571afbfdeb767e0551a98dc5f9b449f5494bc5b96  Skillupe_0.1.0_amd64.AppImage
    ```
 3. Make executable and launch:
    ```bash
@@ -80,7 +80,7 @@ Reproducible local `.AppImage` build in an Ubuntu 22.04 container (rootless `pod
 
 ## Honest Limitations (`v0.1.0-alpha`)
 - **GitHub coverage:** we do not claim "all skills on GitHub". The current crawl covers `1,199` public repositories (`155,960` items) within GitHub API limits (`< 384 KB` files, default branch, public repos only).
-- **`en -> pt` translation:** the embedded `12,000`-item snapshot is mostly translated (`11,818` translated + `136` native + `46` English fallback). Not all `139,601` unique descriptions in the full `155,960`-item catalog are translated in this alpha; the worker translates continuously over time.
+- **`en -> pt` translation:** the embedded `12,000`-item snapshot is mostly translated (`11,799` translated + `136` native + `65` English fallback). Not all `139,601` unique descriptions in the full `155,960`-item catalog are translated in this alpha; the worker translates continuously over time.
 - **Per-CLI hooks:** testable target behavior, never an absolute model guarantee. Full validation of Claude post-compaction, Antigravity global `hooks.json`, and authenticated Codex remains in progress.
 - **Sandbox updater:** in this alpha, quarantine, local edit protection, and rollback operate inside an isolated sandbox (`~/.cache/skillupe/updater-sandbox`) to protect real skills.
 - **Footprint and platforms:** `.AppImage` is `82.66 MiB` (`83 MB`) due to bundled `WebKit2GTK 4.1`. `v0.1.0-alpha` targets Linux `x86_64` only; Windows and macOS are planned for `v1.1+`.
