@@ -1,18 +1,18 @@
 {
   "schema_version": "2.3",
-  "method_version": "skillupe-crawler-v2.3.0",
-  "mode": "bundled-ecosystem-calibration",
-  "generated_at_utc": "2026-12-29T18:12:50Z",
-  "duration_seconds": 786.67,
+  "method_version": "skillupe-crawler-v2.3.0-final1200",
+  "mode": "bundled-subset-12k-of-155k",
+  "generated_at_utc": "2026-12-29T22:41:10Z",
+  "duration_seconds": 2070.77,
   "interrupted_by_rate_limit": false,
-  "requests_made_api": 690,
+  "requests_made_api": 321,
   "max_skills_per_repo_limit": "unbounded",
-  "rate_limit_remaining_core": 4745,
+  "rate_limit_remaining_core": 4855,
   "rate_limit_total_core": 5000,
   "discovery_layers": {
     "seed": 5,
-    "search_repositories": 170,
-    "search_code": 75
+    "search_repositories": 895,
+    "search_code": 300
   },
   "inclusion_criteria": [
     "Arquivo SKILL.md ou .claude-plugin/plugin.json valido em repositorio publico nao arquivado no GitHub",
@@ -21,26 +21,25 @@
     "Homonimas com conteudo distinto preservadas separadamente (nunca fundidas em silencio)"
   ],
   "counts": {
-    "candidates_discovered": 250,
-    "repositories_scanned": 309,
-    "skills_indexed": 7538,
-    "skills_count": 6689,
-    "plugins_count": 520,
-    "mods_count": 60,
-    "connectors_count": 269,
-    "risk_flagged": 1273,
-    "uncategorized": 1625,
-    "homonym_distinct_groups": 990,
-    "metadata_summaries_generated": 3
+    "candidates_discovered": 1200,
+    "repositories_scanned": 1299,
+    "skills_indexed": 12000,
+    "skills_count": 10310,
+    "plugins_count": 1257,
+    "mods_count": 100,
+    "connectors_count": 333,
+    "risk_flagged": 615,
+    "uncategorized": 2148,
+    "full_catalog_total_items": 155960
   },
   "exclusion_counts_by_category": {
-    "no_valid_frontmatter": 72,
-    "non_agent_skill_doc": 0,
-    "empty_or_template": 5,
-    "unreachable_or_archived": 0,
-    "exceeds_size_limit": 3,
-    "parse_error": 71,
-    "test_fixture_path": 45
+    "no_valid_frontmatter": 18518,
+    "non_agent_skill_doc": 526,
+    "empty_or_template": 76,
+    "unreachable_or_archived": 1,
+    "exceeds_size_limit": 5,
+    "test_fixture_path": 361,
+    "parse_error": 183
   },
   "exclusion_samples": [
     {
@@ -50,6 +49,34 @@
     {
       "target": "heygen-com/hyperframes/scripts/fixtures/registry-pinned-command/SKILL.md",
       "reason": "no_valid_frontmatter"
+    },
+    {
+      "target": "garrytan/gstack/test/fixtures/auq-pre-cut-plan-ceo-review-SKILL.md",
+      "reason": "test_fixture_path"
+    },
+    {
+      "target": "garrytan/gstack/test/fixtures/context-bill/tree-a/alpha/SKILL.md",
+      "reason": "test_fixture_path"
+    },
+    {
+      "target": "garrytan/gstack/test/fixtures/context-bill/tree-a/beta/SKILL.md",
+      "reason": "test_fixture_path"
+    },
+    {
+      "target": "garrytan/gstack/test/fixtures/golden/agy-ship-SKILL.md",
+      "reason": "test_fixture_path"
+    },
+    {
+      "target": "garrytan/gstack/test/fixtures/golden/claude-ship-SKILL.md",
+      "reason": "test_fixture_path"
+    },
+    {
+      "target": "garrytan/gstack/test/fixtures/golden/codex-ship-SKILL.md",
+      "reason": "test_fixture_path"
+    },
+    {
+      "target": "garrytan/gstack/test/fixtures/golden/factory-ship-SKILL.md",
+      "reason": "test_fixture_path"
     },
     {
       "target": "pbakaus/impeccable/tests/oracle/workspaces/ctx-pin/.agents/skills/impeccable/SKILL.md",
@@ -64,64 +91,12 @@
       "reason": "empty_or_template"
     },
     {
-      "target": "nexu-io/open-design/plugins/_official/examples/motion-claude-design-team/SKILL.md",
-      "reason": "no_valid_frontmatter"
+      "target": "nexu-io/open-design/apps/daemon/tests/fixtures/plugin-fixtures/sample-plugin/SKILL.md",
+      "reason": "test_fixture_path"
     },
     {
-      "target": "nexu-io/open-design/plugins/_official/examples/motion-flowdrive-motion-reel/SKILL.md",
-      "reason": "no_valid_frontmatter"
-    },
-    {
-      "target": "nexu-io/open-design/plugins/_official/examples/motion-kinetic-motion-designer/SKILL.md",
-      "reason": "no_valid_frontmatter"
-    },
-    {
-      "target": "nexu-io/open-design/plugins/_official/examples/motion-opus-design-lab/SKILL.md",
-      "reason": "no_valid_frontmatter"
-    },
-    {
-      "target": "nexu-io/open-design/plugins/_official/examples/motion-semantic-color-stripes/SKILL.md",
-      "reason": "no_valid_frontmatter"
-    },
-    {
-      "target": "nexu-io/open-design/plugins/_official/examples/motion-tixfox-ticket-promo/SKILL.md",
-      "reason": "no_valid_frontmatter"
-    },
-    {
-      "target": "nexu-io/open-design/plugins/_official/examples/motion-windows-studio-launch/SKILL.md",
-      "reason": "no_valid_frontmatter"
-    },
-    {
-      "target": "nexu-io/open-design/plugins/_official/scenarios/od-design-refine/SKILL.md",
-      "reason": "no_valid_frontmatter"
-    },
-    {
-      "target": "nexu-io/open-design/plugins/_official/scenarios/od-nextjs-export/SKILL.md",
-      "reason": "no_valid_frontmatter"
-    },
-    {
-      "target": "nexu-io/open-design/plugins/_official/scenarios/od-react-export/SKILL.md",
-      "reason": "no_valid_frontmatter"
-    },
-    {
-      "target": "nexu-io/open-design/plugins/_official/scenarios/od-vue-export/SKILL.md",
-      "reason": "no_valid_frontmatter"
-    },
-    {
-      "target": "nexu-io/open-design/plugins/community/atelier-zero-image-generation-prompt-pack-mrrxpegw/SKILL.md",
-      "reason": "no_valid_frontmatter"
-    },
-    {
-      "target": "nexu-io/open-design/plugins/community/design-system-source-context-mr0bb87z/SKILL.md",
-      "reason": "no_valid_frontmatter"
-    },
-    {
-      "target": "nexu-io/open-design/plugins/community/g2-design-system-ui-kit-mqgbmh2w/SKILL.md",
-      "reason": "no_valid_frontmatter"
-    },
-    {
-      "target": "career-ops-hq/career-ops/.antigravitycli/skills/career-ops/SKILL.md",
-      "reason": "no_valid_frontmatter"
+      "target": "nexu-io/open-design/tools/release/tests/fixtures/catalog/design-templates/deck-one/SKILL.md",
+      "reason": "test_fixture_path"
     },
     {
       "target": "nexu-io/open-design/tools/release/tests/fixtures/catalog/skills/alpha/SKILL.md",
@@ -132,43 +107,28 @@
       "reason": "test_fixture_path"
     },
     {
-      "target": "nexu-io/open-design/tools/release/tests/fixtures/catalog/design-templates/deck-one/SKILL.md",
-      "reason": "test_fixture_path"
+      "target": "career-ops-hq/career-ops/.antigravitycli/skills/career-ops/SKILL.md",
+      "reason": "no_valid_frontmatter"
     },
     {
-      "target": "nexu-io/open-design/apps/daemon/tests/fixtures/plugin-fixtures/sample-plugin/SKILL.md",
-      "reason": "test_fixture_path"
+      "target": "career-ops-hq/career-ops/.claude/skills/career-ops/SKILL.md",
+      "reason": "no_valid_frontmatter"
     },
     {
-      "target": "NVIDIA/SkillSpector/tests/fixtures/malicious_skill/SKILL.md",
-      "reason": "test_fixture_path"
+      "target": "career-ops-hq/career-ops/.grok/skills/career-ops/SKILL.md",
+      "reason": "no_valid_frontmatter"
     },
     {
-      "target": "NVIDIA/SkillSpector/tests/fixtures/mcp_clean_skill/SKILL.md",
-      "reason": "test_fixture_path"
-    },
-    {
-      "target": "NVIDIA/SkillSpector/tests/fixtures/ssd/ssd_clean/SKILL.md",
-      "reason": "test_fixture_path"
-    },
-    {
-      "target": "NVIDIA/SkillSpector/tests/fixtures/sdi/sdi3_scope_creep/SKILL.md",
-      "reason": "test_fixture_path"
-    },
-    {
-      "target": "NVIDIA/SkillSpector/tests/fixtures/ssd/ssd2_novel_phrasing/SKILL.md",
-      "reason": "test_fixture_path"
-    },
-    {
-      "target": "NVIDIA/SkillSpector/tests/fixtures/sdi/sdi4_divergence/SKILL.md",
-      "reason": "test_fixture_path"
+      "target": "career-ops-hq/career-ops/.kimi/skills/career-ops/SKILL.md",
+      "reason": "no_valid_frontmatter"
     }
   ],
-  "grouped_exact_forks_count": 1579,
+  "grouped_exact_forks_count": 40471,
   "known_gaps": [
     "GitHub Code Search limita arquivos a < 384 KB e apenas branch padrao.",
     "Repositorios privados nao sao indexados (apenas dados publicos do GitHub).",
-    "GitHub Search API retorna no maximo 1.000 resultados por janela de consulta; cobertura ampla exige particionamento continuo por topicos e datas."
+    "GitHub Search API retorna no maximo 1.000 resultados por janela de consulta; cobertura ampla exige particionamento continuo por topicos e datas.",
+    "Snapshot embutido contem 12000 itens prioritarios (100% plugins, mods e conectores + top skills) para abertura leve offline; catalogo completo de 155960 itens disponivel como asset da release com SHA-256."
   ],
   "qa_sampling_fp_fn": {
     "sample_size": 50,
@@ -181,47 +141,56 @@
     "checksum_required": "SHA-256"
   },
   "catalog_file": "catalog.jsonl.gz",
-  "sha256": "9076d085a104cb1c30e0668f60dde4debda35922193c19e23d7129bd64306df0",
-  "taxonomy_version": "2.0.0",
-  "reclassified_at_utc": "2026-12-29T16:00:57Z",
+  "sha256": "95ab85bcf002a60404d6ba51cd8697b61a4c71d8ab94881f646f27c7fe45b329",
   "ecosystem_sources": {
     "github_skills_and_plugins": {
-      "candidates_discovered": 250,
-      "repositories_scanned": 249,
-      "skills_indexed": 7252,
-      "risk_flagged": 1213,
-      "homonym_distinct_groups": 990,
-      "uncategorized": 1625
+      "candidates_discovered": 1200,
+      "repositories_scanned": 1199,
+      "skills_indexed": 155527,
+      "risk_flagged": 13019,
+      "homonym_distinct_groups": 16844
     },
     "official_mcp_registry": {
       "source": "https://registry.modelcontextprotocol.io/v0/servers",
-      "pages_fetched": 4,
-      "connectors_collected": 226
+      "pages_fetched": 6,
+      "connectors_collected": 333
     },
     "github_cli_mods": {
       "source": "github.com/search/repositories",
       "queries": 8,
-      "mods_collected": 60
+      "mods_collected": 100
     }
   },
   "compat_badge_counts": {
-    "CLAUDE": 4551,
-    "CODEX": 2020,
-    "TODOS": 2214,
-    "AGY": 419,
-    "GENÉRICO": 568
+    "CLAUDE": 5836,
+    "GENÉRICO": 1107,
+    "CODEX": 2536,
+    "AGY": 637,
+    "TODOS": 4668
+  },
+  "full_catalog_counts": {
+    "candidates_discovered": 1200,
+    "repositories_scanned": 1299,
+    "skills_indexed": 155960,
+    "skills_count": 154270,
+    "plugins_count": 1257,
+    "mods_count": 100,
+    "connectors_count": 333,
+    "risk_flagged": 13119,
+    "uncategorized": 71434,
+    "homonym_distinct_groups": 16844,
+    "metadata_summaries_generated": 3428
   },
   "translation_meta": {
     "engine": "ctranslate2+sentencepiece",
     "model_available": true,
     "unavailable_reason": null,
     "stats": {
-      "total": 7538,
-      "cache_hits": 0,
-      "translated_new": 7525,
-      "already_pt": 13,
-      "fallback_en": 0,
-      "placeholder_fallback": 25
+      "total": 12000,
+      "cache_hits": 5342,
+      "translated_new": 6476,
+      "already_pt": 136,
+      "fallback_en": 46
     }
   }
 }

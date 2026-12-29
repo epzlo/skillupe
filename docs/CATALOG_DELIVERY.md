@@ -1,18 +1,19 @@
 # Estratégia de Entrega e Schema do Catálogo (Skillupe)
 
-## 1. Entrega ao usuário final (Modelo Híbrido com Fallback Offline)
+## 1. Entrega ao usuário final (Modelo Híbrido em 3 Camadas com Fallback Offline)
 
-O Skillupe combina **snapshot embutido no pacote** com **asset de release baixado sob demanda**, preservando funcionamento offline integral em qualquer cenário:
+A coleta final sobre `1.199` de `1.200` repositórios candidatos produziu **`155.960` itens reais** (`33,08 MB` gzip / `~564 MB` JSONL descomprimido). Carregar `564 MB` inteiros diretamente no WebView travaria a UI e estouraria o limite de `500 MB` do Supabase Free Tier (que supera `1 GB` com índices GIN/FTS). Por isso, o Skillupe usa **3 camadas honestas e mensuráveis**:
 
-1. **Snapshot embutido no app (`snapshot-demo/` ou `snapshot-bundled/`):**
-   - Garante catálogo válido, pesquisável e verificado por `SHA-256` desde a primeira abertura, mesmo sem acesso à internet.
-2. **Asset de release atualizado (`catalog.jsonl.gz` + `manifest.json` + `SHA256SUMS`):**
-   - Publicado como anexo de release do repositório ou gerado localmente via `scripts/update-snapshot-local.sh`.
-   - Ao baixar ou importar uma nova versão, o app valida `SHA-256` antes de promover os arquivos atomicamente para `~/.cache/skillupe/snapshot/`.
-3. **Ordem de resolução offline (`load_snapshot_with_fallback`):**
-   - Primeiro tenta carregar `~/.cache/skillupe/snapshot/` (com fallback de leitura de `~/.cache/lupuz/snapshot/` quando presente).
-   - Se o cache local estiver ausente ou falhar na verificação `SHA-256`, o app rejeita o arquivo inválido e carrega automaticamente o último snapshot embutido válido, registrando `delivery_source` (`cache_local` ou `bundled_fallback`) e `fallback_reason`.
-   - Data/hora (`generated_at_utc`) e estado de frescor ficam sempre visíveis na interface.
+1. **Camada 1: Snapshot embutido leve no app (`snapshot-bundled/`, `12.000` itens, `~3,5 MB` gzip):**
+   - Contém **100%** dos `1.257` plugins, **100%** dos `100` mods e **100%** dos `333` conectores MCP, mais as `10.310` skills prioritárias por score auditável (incluindo `500` em quarentena).
+   - Garante abertura instantânea, busca rápida sem travar a UI e uso 100% offline com verificação `SHA-256` e descrições traduzidas `en -> pt`.
+2. **Camada 2: Catálogo completo como Asset da Release (`catalog-full.jsonl.gz` + `manifest-full.json` + `SHA256SUMS`):**
+   - Preserva integralmente os **`155.960` itens** (`154.270` skills, `1.257` plugins, `100` mods, `333` conectores MCP, `40.471` forks agrupados, `47.422` itens homônimos, `13.119` em quarentena), sem corte silencioso.
+   - Distribuído como asset versionado na release GitHub com `SHA-256` verificável.
+3. **Camada 3: Sincronização incremental via Supabase Free (`public_catalog_feed`, RLS somente leitura):**
+   - O app vem pré-configurado apenas com a URL pública e a `publishable key` somente leitura (zero secret key no app ou no repositório).
+   - O banco Supabase mantém o conjunto prioritário + atualizações contínuas do worker Azure dentro da folga segura de `500 MB` do Free Tier, sincronizando incrementalmente por `updated_at` em páginas de `1.000` itens e gravando `last_synced_at_utc` + cache atômico em `~/.cache/skillupe/snapshot/`.
+   - Se o usuário estiver offline ou o banco indisponível, o app preserva o último cache válido ou o snapshot embutido sem erro destrutivo.
 
 ## 2. Descoberta Multi-Camada (`crawler/crawl_github.py`, v2.0.0)
 

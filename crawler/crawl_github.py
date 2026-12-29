@@ -589,6 +589,79 @@ def merge_exact_duplicate(existing: dict, candidate: dict) -> dict:
     return winner
 
 
+def _monthly_pushed_windows(limit_repos: int) -> list[str]:
+    """Gera janelas mensais pushed:YYYY-MM para evitar teto de 1000 resultados da GitHub Search API."""
+    if limit_repos < 300:
+        return ["pushed:>=2026-01-01", "pushed:2025-01-01..2025-12-31"]
+    import calendar
+    windows: list[str] = []
+    now = datetime.datetime.now(datetime.timezone.utc)
+    y, m = now.year, now.month
+    for _ in range(24):
+        last_day = calendar.monthrange(y, m)[1]
+        windows.append(f"pushed:{y:04d}-{m:02d}-01..{y:04d}-{m:02d}-{last_day:02d}")
+        m -= 1
+        if m == 0:
+            m = 12
+            y -= 1
+    windows.append("pushed:2024-01-01..2024-12-31")
+    return windows
+
+
+def fetch_files_via_sparse_clone(full_name: str, ref: str, wanted_paths: list[str], timeout_s: int = 120) -> dict[str, str] | None:
+    """
+    Baixa apenas os arquivos de manifesto/SKILL.md de mega-repos (>80 MB) usando
+    git clone --depth=1 --filter=blob:none --no-checkout + sparse-checkout temporario.
+    Remove o diretorio temporario ao terminar e nao usa nenhum token pessoal em disco.
+    """
+    import tempfile
+    if not wanted_paths:
+        return {}
+    url = f"https://github.com/{full_name}.git"
+    env = dict(os.environ)
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    try:
+        with tempfile.TemporaryDirectory(prefix="skillupe-sparse-") as td:
+            subprocess.run(
+                ["git", "clone", "--depth=1", "--filter=blob:none", "--no-checkout", "--single-branch", "--branch", ref, url, td],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=timeout_s,
+                env=env,
+            )
+            subprocess.run(
+                ["git", "-C", td, "sparse-checkout", "init", "--no-cone"],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=30,
+                env=env,
+            )
+            sc_file = os.path.join(td, ".git", "info", "sparse-checkout")
+            with open(sc_file, "w", encoding="utf-8") as fh:
+                for p in wanted_paths:
+                    # Escapa caracteres especiais de padrao gitignore se necessario
+                    fh.write("/" + p.lstrip("/") + "\n")
+            subprocess.run(
+                ["git", "-C", td, "checkout"],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=timeout_s,
+                env=env,
+            )
+            out: dict[str, str] = {}
+            for p in wanted_paths:
+                fp = os.path.join(td, p)
+                if os.path.isfile(fp) and os.path.getsize(fp) <= MAX_FILE_BYTES:
+                    with open(fp, "r", encoding="utf-8", errors="replace") as f:
+                        out[p] = f.read()
+            return out
+    except Exception:
+        return None
+
+
 def discover_repos_multilayer(
     client: GitHubClient,
     mode: str,
@@ -615,10 +688,11 @@ def discover_repos_multilayer(
     if mode == "demo":
         return repos, {"layer_counts": layer_counts, "discovery_gaps": gaps}
 
-    # Camada 2: search/repositories por topicos e janelas de datas (pushed)
-    # Reserva ate 30% do limite para a camada search/code quando ha token disponivel
-    repo_search_cap = int(limit_repos * 0.70) if client.has_token() and limit_repos >= 30 else limit_repos
-    date_windows = [f"pushed:>={since_date}"] if since_date else ["pushed:>=2026-01-01", "pushed:2025-01-01..2025-12-31"]
+    # Camada 2: search/repositories por topicos e janelas mensais de datas (pushed:YYYY-MM)
+    # Reserva ate 25% do limite para a camada search/code quando ha token disponivel
+    repo_search_cap = int(limit_repos * 0.75) if client.has_token() and limit_repos >= 30 else limit_repos
+    date_windows = [f"pushed:>={since_date}"] if since_date else _monthly_pushed_windows(limit_repos)
+    per_page_max = 100 if limit_repos >= 300 else 50
     for topic_q, tab in TOPIC_QUERIES:
         if len(repos) >= repo_search_cap:
             break
@@ -627,7 +701,7 @@ def discover_repos_multilayer(
                 break
             client.check_budget()
             q = urllib.parse.quote(f"{topic_q} {win} archived:false")
-            per_page = min(50, max(15, repo_search_cap - len(repos)))
+            per_page = min(per_page_max, max(15, repo_search_cap - len(repos)))
             data = client.get_json(f"search/repositories?q={q}&sort=stars&order=desc&per_page={per_page}")
             if not data or "items" not in data:
                 continue
@@ -640,15 +714,17 @@ def discover_repos_multilayer(
 
     # Camada 3: search/code particionado por tamanho (requer token opcional)
     if client.has_token() and len(repos) < limit_repos:
+        code_pages = (1, 2, 3, 4, 5) if limit_repos >= 300 else (1, 2)
+        code_per_page = 100 if limit_repos >= 300 else 50
         for code_q, tab in CODE_SEARCH_PARTITIONS:
             if len(repos) >= limit_repos:
                 break
-            for page in (1, 2):
+            for page in code_pages:
                 if len(repos) >= limit_repos:
                     break
                 client.check_budget()
                 q = urllib.parse.quote(code_q)
-                data = client.get_json(f"search/code?q={q}&per_page=50&page={page}")
+                data = client.get_json(f"search/code?q={q}&per_page={code_per_page}&page={page}")
                 if not data or "items" not in data:
                     break
                 for it in data["items"]:
@@ -656,7 +732,7 @@ def discover_repos_multilayer(
                     fn = repo_obj.get("full_name")
                     if fn and not repo_obj.get("private"):
                         add_repo(fn, tab, "search_code")
-                if len(data["items"]) < 50:
+                if len(data["items"]) < code_per_page:
                     break
     elif not client.has_token():
         gaps.append("Camada search/code particionada omitida sem token GitHub opcional (API exige autenticacao).")
@@ -790,9 +866,13 @@ def process_repo_skills(
         tar_map = client.fetch_files_via_tarball(full_name, default_branch, set(valid_nodes))
         if tar_map is not None:
             fetched_pairs = [(sp, tar_map.get(sp)) for sp in valid_nodes]
+        else:
+            # Mega-repo > 80 MB: usa sparse clone temporario sem teto escondido
+            sparse_map = fetch_files_via_sparse_clone(full_name, default_branch, valid_nodes)
+            if sparse_map is not None:
+                fetched_pairs = [(sp, sparse_map.get(sp)) for sp in valid_nodes]
     if not fetched_pairs:
-        # Se tarball excedeu 80 MB ou falhou num mega-repo, aplica teto de seguranca auditavel (200)
-        # para nao travar em 10.000+ requisicoes HTTP individuais; registra o limite explicitamente.
+        # Fallback final se tarball > 80 MB e sparse clone tambem falharem
         nodes_to_fetch = valid_nodes
         if len(valid_nodes) > 200 and hasattr(client, "fetch_raw_file"):
             nodes_to_fetch = valid_nodes[:200]
@@ -1120,6 +1200,7 @@ def run_crawl(
     )
 
     interrupted = False
+    since_last_save = 0
     discovery_info = {"layer_counts": {}, "discovery_gaps": []}
     repo_list: list[tuple[str, str, str]] = []
     try:
@@ -1150,7 +1231,12 @@ def run_crawl(
                     else:
                         cp["entries_by_hash"][h] = cand
                 cp["repos_processed"][full_name] = repo_meta
-                save_checkpoint_atomic(effective_state, cp)
+                since_last_save += 1
+                if since_last_save >= 25:
+                    save_checkpoint_atomic(effective_state, cp)
+                    since_last_save = 0
+        if since_last_save > 0:
+            save_checkpoint_atomic(effective_state, cp)
     except RateLimitHit:
         interrupted = True
         cp["interrupted_by_rate_limit"] = True

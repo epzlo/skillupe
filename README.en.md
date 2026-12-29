@@ -10,7 +10,7 @@
 
 Native **Rust (`Tauri v2`)** desktop application with a **pure black and brand red** visual identity (built around the official red penguin mascot in `assets/branding/`) to inventory, safely update, discover, and assemble **multi-CLI skill bundles** (`Claude Code`, `Antigravity`, `Codex`, and generic `.agents/skills`).
 
-> **Current status (`v0.1.0-alpha`):** initial functional Linux (`x86_64`, `.AppImage`) alpha focused on real workflow validation. The skill updater runs in safe sandbox mode in this phase; GitHub catalog coverage and per-CLI hooks have known limits documented below.
+> **Current status (`v0.1.0-alpha`):** functional Linux (`x86_64`, `.AppImage`) alpha featuring a real 3-tier catalog, public read-only Supabase incremental sync, filled color badges, and a safe sandbox updater.
 
 ## Interface Screenshots (`v0.1.0-alpha`)
 
@@ -26,56 +26,66 @@ Native **Rust (`Tauri v2`)** desktop application with a **pure black and brand r
 - **Bundle Builder (Standard + Diagram Views):** combine multiple skills into a single orchestrator `SKILL.md` applied continuously together throughout a session until explicitly asked to stop (`/name` or mention on Claude Code and Antigravity; `$name` or mention on Codex).
 - **Real Multi-CLI Inventory:** scans real CLI roots respecting original folders, deduplicating symlinks by `realpath`, preserving homonymous copies, and flagging `Local / Authorial` and `Scanned via` targets.
 - **Hybrid Updater + Quarantine + 1-Click Rollback:** atomic auto-updates with prior snapshot for clean updates; security quarantine with diff for scripts, binaries, hooks, MCP, shell instructions, new external URLs, origin changes, or diffs over 500 lines; local edit protection (3 safe options); active in-use deferral; bad-version ignore; and exact 1-click rollback.
-- **4-Tab Recommendations + Persistent Staging Queue:** `Skills`, `Plugins`, `Mods` (safe manual guide without auto-patching in v1.0), and `Connectors` with explicit relation (`Adds`, `Improves X`, `Replaces Y`), auditable composite score (GitHub separated from external signals; missing data is never zero), expandable grouped forks, and a persistent queue that never auto-installs.
-- **Auditable Snapshot + Offline Mode:** `manifest.json` with timestamp, auditable exclusions, known gaps, and `SHA256SUMS` verification, working offline from the last valid cache.
+- **4-Type Catalog + Persistent Staging Queue:** `Skills`, `Plugins`, `Mods` (safe manual guide without auto-patching in v1.0), and `Connectors/MCP` with evidence-backed compatibility badges (`ALL`, `CLAUDE`, `AGY`, `CODEX`, `GENERIC`), auditable composite score (missing data is never zero), expandable grouped forks, and a persistent queue that never auto-installs.
+- **Bilingual UI (`pt-BR` and `en-US`):** instant toggle in the top bar, keyboard navigation (`Alt+1` to `Alt+5`), and accessibility verified with `axe-core` (`0 violations` and `0 incomplete` at `360px`, `768px`, and `1440px`).
+
+## 3-Tier Catalog Architecture (Real Numbers)
+
+Multi-layer crawling across `1,199` of `1,200` candidate public GitHub repositories (using monthly `pushed:YYYY-MM` windows and temporary sparse clones for mega-repos over `80 MB`) plus the Official MCP Registry produced **`155,960` real items** (`33.08 MB` gzipped / `~564 MB` uncompressed JSONL). To keep offline startup fast and stay safely within Supabase Free Tier (`500 MB`), Skillupe uses 3 tiers:
+
+1. **Lightweight Embedded Snapshot (`snapshot-bundled/`, `12,000` items, `4.2 MB` gzipped):**
+   - Includes `100%` of the `1,257` plugins, `100%` of the `100` mods, `100%` of the `333` MCP connectors, and the top `10,310` skills by auditable score (including `500` quarantine items).
+   - For `pt-BR`, `11,818` descriptions are translated (`5,342` cache hits + `6,476` new via offline CTranslate2 + SentencePiece), `136` were already in Portuguese, and `46` remain honest English fallbacks.
+2. **Full Catalog Release Asset (`catalog-full.jsonl.gz`, `155,960` items, `33.08 MB` gzipped):**
+   - Preserves all `155,960` items (`154,270` skills, `1,257` plugins, `100` mods, `333` MCP connectors, `40,471` grouped exact forks, `47,422` homonymous items, `13,119` quarantine-flagged, and `71,434` honestly `Uncategorized`), with `manifest-full.json` and `SHA256SUMS`.
+3. **Public Read-Only Supabase Database + Continuous Azure VM Worker:**
+   - The app ships preconfigured with only the public Supabase URL and read-only `publishable key` (`public_catalog_feed` with RLS). Zero secret keys exist in the app, repository, or release.
+   - A continuous Ubuntu VM worker (`B2ats v2` on Azure, scripts in `packaging/azure-worker/`) refreshes the catalog daily/weekly, translates new `en -> pt` descriptions with a SHA-256 cache, and publishes to Supabase.
+   - The desktop app syncs incrementally (`last_synced_at_utc`) while keeping an atomic `SHA256SUMS`-verified local cache and full offline fallback.
+
+Technical details: [docs/CATALOG_DELIVERY.md](docs/CATALOG_DELIVERY.md) and [docs/SUPABASE_CATALOG_ARCHITECTURE.md](docs/SUPABASE_CATALOG_ARCHITECTURE.md).
 
 ## Installing the `.AppImage` (Linux `x86_64`)
 
-1. Download `Skillupe_0.1.0_amd64.AppImage` and `SHA256SUMS` from Releases (once published) or build locally with `./scripts/build-appimage-local.sh`.
+1. Download `Skillupe_0.1.0_amd64.AppImage` and `SHA256SUMS` from [Releases](https://github.com/epzlo/skillupe/releases/tag/v0.1.0-alpha).
 2. Verify integrity before running:
    ```bash
    sha256sum -c SHA256SUMS --ignore-missing
    ```
-   Current `v0.1.0-alpha` reference build checksum (`78.05 MiB` / `79 MB`):
+   Official `v0.1.0-alpha` checksum (`82.66 MiB` / `83 MB`):
    ```text
-   64fb94b223edc900090ffae6331cdc4b963f0ff28b10e358e0c86950025f7d37  Skillupe_0.1.0_amd64.AppImage
+   382340e8eb47d360fc28dc626a3f5da126ed589af219a3939d32c246c10548d3  Skillupe_0.1.0_amd64.AppImage
    ```
 3. Make executable and launch:
    ```bash
    chmod +x Skillupe_0.1.0_amd64.AppImage
    ./Skillupe_0.1.0_amd64.AppImage
    ```
-   On distros without FUSE2 installed, run with `--appimage-extract-and-run`.
+   On distros without FUSE2, run with `--appimage-extract-and-run`. On Wayland setups with WebKit2GTK DMABUF issues, use `WEBKIT_DISABLE_DMABUF_RENDERER=1 ./Skillupe_0.1.0_amd64.AppImage`.
 
-## Running From Source (Linux)
+## Running and Building From Source (Linux)
 ```bash
 cargo run --manifest-path src-tauri/Cargo.toml
 ```
 
-Reproducible local `.AppImage` build in an Ubuntu 22.04 container (rootless `podman` or `docker`) and local snapshot refresh:
+Reproducible local `.AppImage` build in an Ubuntu 22.04 container (rootless `podman` or `docker`):
 ```bash
-# 1. Build Linux .AppImage and SHA256SUMS into dist/
 ./scripts/build-appimage-local.sh
-
-# 2. Generate/refresh auditable local snapshot into ~/.cache/skillupe/snapshot/
-./scripts/update-snapshot-local.sh
 ```
 
-Optional `systemd --user` units for daily local refresh are in `packaging/systemd/` (disabled by default). Workflows in `.github/workflows/` are kept as inactive reference.
-
 ## Privacy and Security
-- **100% autonomous, zero telemetry:** no local user data is uploaded or included in snapshots.
-- **No secrets persisted:** API keys and tokens (`sk-`, `ghp_`, `github_pat_`, `AIza`, `AKIA`, PEM keys) are blocked from `SKILL.md` generation, manifests, snapshots, and logs; an optional personal GitHub token stays in session memory only.
-- **Explicit consent:** Skillupe never edits CLI configurations, personal hooks, or real local skills without explicit user confirmation in the UI.
+- **Zero telemetry:** no local user data is uploaded or included in snapshots.
+- **No secrets in app or repo:** API keys and tokens (`sk-`, `ghp_`, `github_pat_`, `sb_secret_`, `service_role`, PEM keys) are blocked from `SKILL.md` generation, manifests, snapshots, sync config, and logs. An optional personal GitHub token stays in session memory only.
+- **Validated external URLs:** opening external links in the default browser only allows `http://` and `https://` via a validated Rust command with no arbitrary shell invocation.
 
 ## Honest Limitations (`v0.1.0-alpha`)
-- **Snapshot coverage:** never claims "100% of GitHub". The repository ships `snapshot-demo/` (`21` real skills from `5` repos) as a fallback; controlled local crawling (`scripts/update-snapshot-local.sh`) indexed `136` skills across `20` public repositories, subject to GitHub Code Search limits (`< 384 KB`, default branch only, public repositories only).
+- **GitHub coverage:** we do not claim "all skills on GitHub". The current crawl covers `1,199` public repositories (`155,960` items) within GitHub API limits (`< 384 KB` files, default branch, public repos only).
+- **`en -> pt` translation:** the embedded `12,000`-item snapshot is mostly translated (`11,818` translated + `136` native + `46` English fallback). Not all `139,601` unique descriptions in the full `155,960`-item catalog are translated in this alpha; the worker translates continuously over time.
 - **Per-CLI hooks:** testable target behavior, never an absolute model guarantee. Full validation of Claude post-compaction, Antigravity global `hooks.json`, and authenticated Codex remains in progress.
-- **Sandbox updater:** in this alpha, quarantine, local edit protection, and rollback operate inside an isolated sandbox (`~/.cache/skillupe/updater-sandbox`) to protect real skills until production hardening.
-- **Footprint (RAM and size):** current `.AppImage` is `78.05 MiB` (`79 MB`) due to bundled `WebKit2GTK 4.1` for cross-distro portability; release RSS memory measured at `277.0 MB` (main process) / `753.4 MB` (full WebKit2GTK process tree on KDE Wayland).
-- **Platforms:** `v0.1.0-alpha` targets Linux `x86_64` only. Native Windows and macOS support is planned for `v1.1+`.
+- **Sandbox updater:** in this alpha, quarantine, local edit protection, and rollback operate inside an isolated sandbox (`~/.cache/skillupe/updater-sandbox`) to protect real skills.
+- **Footprint and platforms:** `.AppImage` is `82.66 MiB` (`83 MB`) due to bundled `WebKit2GTK 4.1`. `v0.1.0-alpha` targets Linux `x86_64` only; Windows and macOS are planned for `v1.1+`.
 
-## License (Open Source · GNU AGPL-3.0-or-later)
+## License and Trademark (Open Source · GNU AGPL-3.0-or-later)
 Skillupe is **open source** under the **GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)**.
 
 - **Source code:** you may use, study, copy, modify, and distribute the software and derivatives (including forks) under `AGPL-3.0-or-later` with corresponding source code and preserved notices.

@@ -1690,8 +1690,10 @@
         ? "Offline"
         : ((state.updater && state.updater.network_mode === "rate_limit") ? "Rate limit" : (pt() ? "Pronto offline" : "Offline-ready"));
       const srcLbl = snap && snap.delivery_source === "cache_local"
-        ? (pt() ? "Cache local" : "Local cache")
-        : (pt() ? "Catálogo embutido v" + (snap ? snap.manifest.schema_version : "2.2") : "Bundled catalog v" + (snap ? snap.manifest.schema_version : "2.2"));
+        ? (snap.manifest && snap.manifest.mode === "supabase-incremental-cache"
+          ? (pt() ? "Supabase (sincronizado)" : "Supabase (synced)")
+          : (pt() ? "Cache local" : "Local cache"))
+        : (pt() ? "Catálogo embutido v" + (snap ? snap.manifest.schema_version : "2.3") : "Bundled catalog v" + (snap ? snap.manifest.schema_version : "2.3"));
       const snapBar = snap
         ? '<div class="snap-strip" id="catalogSummaryStrip">' +
             '<span class="tag-ok">' + uiIcon("verified", 14) + ' Snapshot SHA-256 OK</span>' +
@@ -1970,10 +1972,18 @@
     }
 
     const titles = { settings: t.navSettings };
+    const sbCfg = state.supabaseConfig || { supabase_url: "https://adztlzsubzxreetgfmql.supabase.co", publishable_key: "sb_publishable_...", auto_sync_on_start: true, sync_interval_minutes: 360, last_synced_at_utc: null };
+    const sbLast = sbCfg.last_synced_at_utc || (pt() ? "Ainda não sincronizado (usando snapshot embutido)" : "Not synced yet (using bundled snapshot)");
     root.innerHTML = '<div class="detail-panel">' +
       '<div class="row-wrap"><img src="assets/branding/skillupe-penguin-10.png" alt="" aria-hidden="true" width="44" height="44" class="mascot-inline" /><div><h1 class="page-h1">' + escHtml(titles[state.view] || state.view) + '</h1><span class="muted-note">Skillupe · Find, update and pack agent skills. (AGPL-3.0-or-later)</span></div></div>' +
       '<div class="card-grid">' +
         '<div class="detail-box"><strong>' + escHtml(pt() ? "Atalhos globais (UX-D3)" : "Global shortcuts (UX-D3)") + '</strong><span>' + escHtml(t.settingsShortcuts) + '</span></div>' +
+        '<div class="detail-box"><strong>' + escHtml(pt() ? "Catálogo Supabase (leitura pública)" : "Supabase Catalog (public read-only)") + '</strong>' +
+          '<span class="muted-note mono" style="font-size:12px;">' + escHtml(sbCfg.supabase_url || "") + '</span>' +
+          '<span class="muted-note" style="font-size:12px;">' + escHtml((pt() ? "Última sincronização (UTC): " : "Last sync (UTC): ") + sbLast) + '</span>' +
+          (state.supabaseSyncMsg ? '<span class="' + (state.supabaseSyncOk ? 'tag-ok' : 'tag-wait') + '" style="align-self:flex-start;">' + escHtml(state.supabaseSyncMsg) + '</span>' : '') +
+          '<div class="row-wrap"><button type="button" class="btn-primary" id="btnSyncSupabaseNow"' + (state.supabaseSyncing ? ' disabled' : '') + '>' + actIco("act-update", 16) + '<span>' + escHtml(state.supabaseSyncing ? (pt() ? "Sincronizando..." : "Syncing...") : (pt() ? "Sincronizar catálogo agora" : "Sync catalog now")) + '</span></button></div>' +
+        '</div>' +
         '<div class="detail-box"><strong>' + escHtml(pt() ? "Token GitHub pessoal (opcional)" : "Personal GitHub token (optional)") + '</strong>' +
           '<label for="inputGhToken" class="muted-note" style="font-size:12px;">' + escHtml(pt() ? "Nunca obrigatorio. Mantido apenas em memoria nesta sessao; jamais gravado em pacote, manifesto, snapshot ou logs." : "Never required. Kept in memory for this session only; never written to packages, manifests, snapshots, or logs.") + '</label>' +
           '<input type="password" id="inputGhToken" class="text-field mono" placeholder="github_pat_..." value="' + escHtml(state.githubTokenMemoryOnly) + '" />' +
@@ -1981,6 +1991,8 @@
       '</div>' +
       '<div><button type="button" class="btn-primary" id="btnBackBuilder">' + escHtml(t.backBuilder) + '</button></div>' +
     '</div>';
+    const bSync = document.getElementById("btnSyncSupabaseNow");
+    if (bSync) bSync.onclick = function () { runSupabaseSync(); };
     const tok = document.getElementById("inputGhToken");
     if (tok) tok.oninput = function () { state.githubTokenMemoryOnly = this.value; };
     document.getElementById("btnBackBuilder").onclick = function () { state.view = "builder"; renderAll(); };
@@ -2110,6 +2122,32 @@
     renderAll();
   }
 
+  async function runSupabaseSync() {
+    if (!hasTauri() || state.supabaseSyncing) return;
+    state.supabaseSyncing = true;
+    renderAll();
+    try {
+      const res = await window.__TAURI__.core.invoke("trigger_supabase_sync");
+      state.supabaseSyncOk = Boolean(res && res.ok);
+      state.supabaseSyncMsg = (res && res.message) || "";
+      state.supabaseConfig = await window.__TAURI__.core.invoke("get_supabase_sync_config");
+      if (res && res.ok) {
+        const [cat, snap] = await Promise.all([
+          window.__TAURI__.core.invoke("get_stage4_catalog"),
+          window.__TAURI__.core.invoke("get_catalog_snapshot")
+        ]);
+        state.catalog = cat;
+        state.snapshotMeta = snap;
+      }
+    } catch (e) {
+      state.supabaseSyncOk = false;
+      state.supabaseSyncMsg = String(e);
+    } finally {
+      state.supabaseSyncing = false;
+      renderAll();
+    }
+  }
+
   async function loadFromTauri() {
     if (hasTauri()) {
       try {
@@ -2125,6 +2163,11 @@
         } catch (_) {
           state.snapshotMeta = null;
         }
+        try {
+          state.supabaseConfig = await window.__TAURI__.core.invoke("get_supabase_sync_config");
+        } catch (_) {
+          state.supabaseConfig = null;
+        }
         inv.is_simulated = false;
         state.inventory = inv;
         state.runtime = rt;
@@ -2133,6 +2176,9 @@
         state.queue = q;
         state.builderSkills = buildStageSkillsFromInventory(inv);
         renderAll();
+        if (state.supabaseConfig && state.supabaseConfig.auto_sync_on_start) {
+          runSupabaseSync();
+        }
         return;
       } catch (err) {
         console.error("Falha ao invocar backend Tauri:", err);

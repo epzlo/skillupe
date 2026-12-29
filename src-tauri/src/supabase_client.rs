@@ -8,6 +8,9 @@ use std::io::Write;
 use std::path::Path;
 use std::process::Command;
 
+pub const DEFAULT_SUPABASE_URL: &str = "https://adztlzsubzxreetgfmql.supabase.co";
+pub const DEFAULT_SUPABASE_PUBLISHABLE_KEY: &str = "sb_publishable_rLG0ZFdTCmw-IgQd65o0yA_ssOmrSCT";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SupabaseSyncConfig {
     pub supabase_url: String,
@@ -21,8 +24,8 @@ pub struct SupabaseSyncConfig {
 impl Default for SupabaseSyncConfig {
     fn default() -> Self {
         Self {
-            supabase_url: String::new(),
-            publishable_key: String::new(),
+            supabase_url: DEFAULT_SUPABASE_URL.to_string(),
+            publishable_key: DEFAULT_SUPABASE_PUBLISHABLE_KEY.to_string(),
             auto_sync_on_start: true,
             sync_interval_minutes: 360,
             last_synced_at_utc: None,
@@ -47,7 +50,11 @@ fn config_file(store_dir: &Path) -> std::path::PathBuf {
 
 pub fn load_sync_config(store_dir: &Path) -> SupabaseSyncConfig {
     if let Ok(raw) = fs::read_to_string(config_file(store_dir)) {
-        if let Ok(cfg) = serde_json::from_str::<SupabaseSyncConfig>(&raw) {
+        if let Ok(mut cfg) = serde_json::from_str::<SupabaseSyncConfig>(&raw) {
+            if cfg.supabase_url.trim().is_empty() && cfg.publishable_key.trim().is_empty() {
+                cfg.supabase_url = DEFAULT_SUPABASE_URL.to_string();
+                cfg.publishable_key = DEFAULT_SUPABASE_PUBLISHABLE_KEY.to_string();
+            }
             return cfg;
         }
     }
@@ -130,6 +137,72 @@ pub fn save_sync_config(store_dir: &Path, cfg: &SupabaseSyncConfig) -> Result<Su
     Ok(cfg.clone())
 }
 
+/// Converte uma linha da view `public_catalog_feed` do Supabase para o schema do `catalog.jsonl.gz`.
+pub fn normalize_supabase_row(mut entry: serde_json::Value) -> serde_json::Value {
+    if let Some(obj) = entry.as_object_mut() {
+        let has_nested_score = obj.get("score").map(|v| v.is_object()).unwrap_or(false);
+        if !has_nested_score {
+            let composite = obj.get("score_composite").cloned().unwrap_or(serde_json::Value::Null);
+            let components = obj
+                .get("score_components")
+                .cloned()
+                .filter(|v| v.is_array())
+                .unwrap_or_else(|| serde_json::json!([]));
+            let note = obj
+                .get("score_note")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Sincronizado da view publica public_catalog_feed no Supabase.")
+                .to_string();
+            let avail_w = obj.get("available_weight").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            let total_w = obj.get("total_weight").and_then(|v| v.as_f64()).unwrap_or(1.0);
+            let missing_c = obj.get("missing_signals_count").and_then(|v| v.as_u64()).unwrap_or(0);
+            obj.insert(
+                "score".to_string(),
+                serde_json::json!({
+                    "composite": composite,
+                    "available_weight": avail_w,
+                    "total_weight": total_w,
+                    "missing_signals_count": missing_c,
+                    "note": note,
+                    "components": components
+                }),
+            );
+        }
+        let has_risk = obj
+            .get("risk_flags")
+            .and_then(|v| v.as_array())
+            .map(|a| !a.is_empty())
+            .unwrap_or(false);
+        if !obj.contains_key("quarantine_required") || obj.get("quarantine_required").map(|v| v.is_null()).unwrap_or(false) {
+            obj.insert("quarantine_required".to_string(), serde_json::Value::Bool(has_risk));
+        }
+        // Converte arrays null vindos do Postgres/PostgREST para [] (serde default nao cobre null explicito)
+        for arr_key in [
+            "repo_topics",
+            "secondary_categories",
+            "subcategories",
+            "tags",
+            "classification_evidence",
+            "compat_evidence",
+            "forks_grouped",
+            "cli_compat",
+            "compat_badges",
+            "risk_flags",
+            "prerequisites",
+        ] {
+            if obj.get(arr_key).map(|v| v.is_null()).unwrap_or(false) {
+                obj.insert(arr_key.to_string(), serde_json::json!([]));
+            }
+        }
+        for str_key in ["short_desc_pt", "short_desc_en", "creator", "repo_url", "collected_at", "tab", "data_origin", "category"] {
+            if obj.get(str_key).map(|v| v.is_null()).unwrap_or(false) {
+                obj.insert(str_key.to_string(), serde_json::Value::String(String::new()));
+            }
+        }
+    }
+    entry
+}
+
 /// Mescla itens delta recebidos do Supabase sobre o ultimo snapshot valido e grava atomicamente em cache.
 pub fn merge_delta_into_cache(
     cache_snapshot_dir: &Path,
@@ -159,9 +232,10 @@ pub fn merge_delta_into_cache(
         }
     }
 
-    for entry in delta_entries {
+    for raw_entry in delta_entries {
+        let entry = normalize_supabase_row(raw_entry.clone());
         if let Some(id) = entry.get("id").and_then(|v| v.as_str()) {
-            by_id.insert(id.to_string(), entry.clone());
+            by_id.insert(id.to_string(), entry);
         }
     }
 
@@ -196,8 +270,8 @@ pub fn merge_delta_into_cache(
     }
 
     let manifest = serde_json::json!({
-        "schema_version": "2.2",
-        "method_version": "skillupe-supabase-sync-v1.0.0",
+        "schema_version": "2.3",
+        "method_version": "skillupe-supabase-sync-v1.1.0",
         "mode": "supabase-incremental-cache",
         "generated_at_utc": synced_at_utc,
         "inclusion_criteria": ["Sincronizado incrementalmente da view publica read-only public_catalog_feed no Supabase"],
@@ -263,75 +337,90 @@ pub fn trigger_incremental_sync(store_dir: &Path, cache_snapshot_dir: &Path) -> 
     }
 
     let base = cfg.supabase_url.trim().trim_end_matches('/');
-    let mut url = format!("{base}/rest/v1/public_catalog_feed?select=*&order=updated_at.asc&limit=500");
-    if let Some(ref since) = cfg.last_synced_at_utc {
-        if !since.trim().is_empty() {
-            url.push_str(&format!("&updated_at=gt.{}", since.trim()));
+    let page_size: usize = 1000;
+    let max_pages: usize = 25;
+    let mut delta: Vec<serde_json::Value> = Vec::new();
+    for page in 0..max_pages {
+        let offset = page * page_size;
+        let mut url = format!(
+            "{base}/rest/v1/public_catalog_feed?select=*&order=updated_at.asc&limit={page_size}&offset={offset}"
+        );
+        if let Some(ref since) = cfg.last_synced_at_utc {
+            if !since.trim().is_empty() {
+                let encoded = since.trim().replace('+', "%2B");
+                url.push_str(&format!("&updated_at=gt.{encoded}"));
+            }
+        }
+
+        let out = Command::new("curl")
+            .args([
+                "-fsS",
+                "--max-time",
+                "25",
+                "-H",
+                &format!("apikey: {}", cfg.publishable_key.trim()),
+                "-H",
+                "Accept: application/json",
+                &url,
+            ])
+            .output();
+
+        let body = match out {
+            Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).to_string(),
+            Ok(o) => {
+                return SyncResult {
+                    ok: false,
+                    configured: true,
+                    offline_preserved: true,
+                    items_merged: 0,
+                    total_cached_items: 0,
+                    last_synced_at_utc: cfg.last_synced_at_utc,
+                    message: format!(
+                        "Falha de rede ao sincronizar com Supabase (cache offline preservado): {}",
+                        String::from_utf8_lossy(&o.stderr).trim()
+                    ),
+                };
+            }
+            Err(e) => {
+                return SyncResult {
+                    ok: false,
+                    configured: true,
+                    offline_preserved: true,
+                    items_merged: 0,
+                    total_cached_items: 0,
+                    last_synced_at_utc: cfg.last_synced_at_utc,
+                    message: format!("Cliente HTTP indisponivel (cache offline preservado): {e}"),
+                };
+            }
+        };
+
+        let chunk: Vec<serde_json::Value> = match serde_json::from_str(&body) {
+            Ok(v) => v,
+            Err(e) => {
+                return SyncResult {
+                    ok: false,
+                    configured: true,
+                    offline_preserved: true,
+                    items_merged: 0,
+                    total_cached_items: 0,
+                    last_synced_at_utc: cfg.last_synced_at_utc,
+                    message: format!("Resposta JSON invalida do Supabase (cache offline preservado): {e}"),
+                };
+            }
+        };
+        let chunk_len = chunk.len();
+        delta.extend(chunk);
+        if chunk_len < page_size {
+            break;
         }
     }
-
-    let out = Command::new("curl")
-        .args([
-            "-fsS",
-            "--max-time",
-            "20",
-            "-H",
-            &format!("apikey: {}", cfg.publishable_key.trim()),
-            "-H",
-            "Accept: application/json",
-            &url,
-        ])
-        .output();
-
-    let body = match out {
-        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).to_string(),
-        Ok(o) => {
-            return SyncResult {
-                ok: false,
-                configured: true,
-                offline_preserved: true,
-                items_merged: 0,
-                total_cached_items: 0,
-                last_synced_at_utc: cfg.last_synced_at_utc,
-                message: format!(
-                    "Falha de rede ao sincronizar com Supabase (cache offline preservado): {}",
-                    String::from_utf8_lossy(&o.stderr).trim()
-                ),
-            };
-        }
-        Err(e) => {
-            return SyncResult {
-                ok: false,
-                configured: true,
-                offline_preserved: true,
-                items_merged: 0,
-                total_cached_items: 0,
-                last_synced_at_utc: cfg.last_synced_at_utc,
-                message: format!("Cliente HTTP indisponivel (cache offline preservado): {e}"),
-            };
-        }
-    };
-
-    let delta: Vec<serde_json::Value> = match serde_json::from_str(&body) {
-        Ok(v) => v,
-        Err(e) => {
-            return SyncResult {
-                ok: false,
-                configured: true,
-                offline_preserved: true,
-                items_merged: 0,
-                total_cached_items: 0,
-                last_synced_at_utc: cfg.last_synced_at_utc,
-                message: format!("Resposta JSON invalida do Supabase (cache offline preservado): {e}"),
-            };
-        }
-    };
 
     let now_utc = delta
         .last()
         .and_then(|v| v.get("updated_at"))
         .and_then(|v| v.as_str())
         .map(|s| s.to_string())
+        .or_else(|| cfg.last_synced_at_utc.clone())
         .unwrap_or_else(|| "2026-12-29T00:00:00Z".to_string());
 
     match merge_delta_into_cache(cache_snapshot_dir, &delta, &now_utc) {
@@ -398,12 +487,26 @@ mod tests {
     }
 
     #[test]
-    fn test_unconfigured_sync_preserves_offline_honestly() {
+    fn test_default_public_config_and_offline_preserves_cache() {
+        let def = SupabaseSyncConfig::default();
+        assert_eq!(def.supabase_url, DEFAULT_SUPABASE_URL);
+        assert!(def.publishable_key.starts_with("sb_publishable_"));
+        assert!(validate_public_config(&def).is_ok());
+
+        // Endpoint inacessivel local preserva cache offline honestamente
         let store = TempDir::new().unwrap();
         let cache = TempDir::new().unwrap();
+        let offline_cfg = SupabaseSyncConfig {
+            supabase_url: "http://127.0.0.1:1".to_string(),
+            publishable_key: "sb_publishable_test_offline".to_string(),
+            auto_sync_on_start: true,
+            sync_interval_minutes: 60,
+            last_synced_at_utc: None,
+        };
+        save_sync_config(store.path(), &offline_cfg).unwrap();
         let res = trigger_incremental_sync(store.path(), cache.path());
-        assert!(res.ok);
-        assert!(!res.configured);
+        assert!(!res.ok);
+        assert!(res.configured);
         assert!(res.offline_preserved);
     }
 
@@ -425,5 +528,32 @@ mod tests {
         let loaded = load_snapshot_from_dir(cache.path(), &[]).unwrap();
         assert!(loaded.checksum_verified);
         assert!(loaded.items.iter().any(|x| x.id == "supa-delta-1"));
+    }
+
+    #[test]
+    #[ignore]
+    fn test_live_supabase_sync_fills_last_synced_at_utc() {
+        let store = TempDir::new().unwrap();
+        let cache = TempDir::new().unwrap();
+        let t0 = std::time::Instant::now();
+        let res = trigger_incremental_sync(store.path(), cache.path());
+        let sync_ms = t0.elapsed().as_millis();
+        assert!(res.ok, "Sync falhou: {}", res.message);
+        assert!(res.configured);
+        assert!(res.items_merged > 0, "Nenhum item retornado do Supabase");
+        let ts = res.last_synced_at_utc.clone().expect("last_synced_at_utc deve estar preenchido");
+        assert!(!ts.trim().is_empty());
+
+        let reloaded_cfg = load_sync_config(store.path());
+        assert_eq!(reloaded_cfg.last_synced_at_utc.as_deref(), Some(ts.as_str()));
+
+        let t1 = std::time::Instant::now();
+        let loaded = load_snapshot_from_dir(cache.path(), &[]).unwrap();
+        let load_ms = t1.elapsed().as_millis();
+        assert!(loaded.checksum_verified);
+        println!(
+            "LIVE_SUPABASE_SYNC_OK: items_merged={} total_cached={} last_synced_at_utc={} sync_ms={} rust_load_ms={}",
+            res.items_merged, loaded.items.len(), ts, sync_ms, load_ms
+        );
     }
 }
