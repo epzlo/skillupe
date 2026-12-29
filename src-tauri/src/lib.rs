@@ -4,6 +4,7 @@ pub mod packager;
 pub mod queue;
 pub mod scanner;
 pub mod snapshot;
+pub mod supabase_client;
 pub mod updater;
 
 use serde::Serialize;
@@ -189,6 +190,24 @@ fn get_stage4_catalog() -> Vec<catalog::CatalogItem> {
 }
 
 #[tauri::command]
+fn get_supabase_sync_config() -> supabase_client::SupabaseSyncConfig {
+    supabase_client::load_sync_config(&cache_dir_with_legacy_fallback("sync-store"))
+}
+
+#[tauri::command]
+fn save_supabase_sync_config(config: supabase_client::SupabaseSyncConfig) -> Result<supabase_client::SupabaseSyncConfig, String> {
+    supabase_client::save_sync_config(&cache_dir_with_legacy_fallback("sync-store"), &config)
+}
+
+#[tauri::command]
+fn trigger_supabase_sync() -> supabase_client::SyncResult {
+    supabase_client::trigger_incremental_sync(
+        &cache_dir_with_legacy_fallback("sync-store"),
+        &cache_dir_with_legacy_fallback("snapshot"),
+    )
+}
+
+#[tauri::command]
 fn get_staging_queue() -> queue::QueueState {
     queue::load_queue(&queue_store_dir(), &queue_sandbox_dir())
 }
@@ -235,6 +254,9 @@ pub fn run() {
             set_sandbox_network_mode,
             get_catalog_snapshot,
             get_stage4_catalog,
+            get_supabase_sync_config,
+            save_supabase_sync_config,
+            trigger_supabase_sync,
             get_staging_queue,
             queue_add_item,
             queue_remove_item,
