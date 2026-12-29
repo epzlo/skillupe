@@ -312,11 +312,10 @@
     catalogDetailId: null,
     catalogPage: 1,
     filtersOpen: false,
-    fType: "all",
+    lastConcreteCli: "claude",
     fCategory: "all",
     fSubcategory: "all",
     fTag: "",
-    fCli: "all",
     fRisk: "all",
     fConfidence: "all",
     queue: { items: [], sandbox_dir: "~/.cache/skillupe/queue-sandbox" },
@@ -349,7 +348,7 @@
   function d() { return DICT[state.lang]; }
   function pt() { return state.lang === "pt-BR"; }
   function cliLabel() {
-    const map = { claude: "Claude Code", agy: "Antigravity", codex: "Codex", generic: ".agents/skills" };
+    const map = { all: pt() ? "Todos os CLIs" : "All CLIs", claude: "Claude Code", agy: "Antigravity", codex: "Codex", generic: ".agents/skills" };
     return map[state.cli] || state.cli;
   }
 
@@ -1050,19 +1049,15 @@
     const tagQ = (state.fTag || "").trim().toLowerCase();
     return catList.filter(function (it) {
       if (state.view !== "home" && it.tab !== state.view) return false;
-      if (state.fType !== "all") {
-        const itType = it.item_type || (it.tab === "plugins" ? "plugin" : it.tab === "mods" ? "mod" : it.tab === "connectors" ? "connector" : "skill");
-        if (itType !== state.fType) return false;
-      }
       const dom = it.domain_category || "uncategorized";
       if (state.fCategory !== "all" && dom !== state.fCategory) return false;
       if (state.fSubcategory !== "all") {
         const subs = it.subcategories || [];
         if (subs.indexOf(state.fSubcategory) === -1) return false;
       }
-      if (state.fCli !== "all") {
+      if (state.cli !== "all") {
         const clis = it.cli_compat || [];
-        if (clis.indexOf(state.fCli) === -1) return false;
+        if (clis.indexOf(state.cli) === -1) return false;
       }
       const hasRisk = Boolean(it.quarantine_required || (it.risk_flags && it.risk_flags.length));
       if (state.fRisk === "clean" && hasRisk) return false;
@@ -1087,7 +1082,7 @@
   }
 
   function hasActiveFilters() {
-    return state.fType !== "all" || state.fCategory !== "all" || state.fSubcategory !== "all" || Boolean(state.fTag.trim()) || state.fCli !== "all" || state.fRisk !== "all" || state.fConfidence !== "all";
+    return state.fCategory !== "all" || state.fSubcategory !== "all" || Boolean(state.fTag.trim()) || state.fRisk !== "all" || state.fConfidence !== "all";
   }
 
   function relationBadge(it) {
@@ -1433,14 +1428,18 @@
       const startIdx = (state.catalogPage - 1) * PAGE_SIZE;
       const pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
 
-      // Subcategorias disponiveis para a categoria atual
+      // Subcategorias disponiveis para a aba + categoria atuais (preserva selecao valida ao trocar aba)
       const subSet = new Set();
       catList.forEach(function (it) {
+        if (state.view !== "home" && it.tab !== state.view) return;
         if (state.fCategory === "all" || (it.domain_category || "uncategorized") === state.fCategory) {
           (it.subcategories || []).forEach(function (s) { subSet.add(s); });
         }
       });
       const subList = Array.from(subSet).sort();
+      if (state.fSubcategory !== "all" && !subSet.has(state.fSubcategory)) {
+        state.fSubcategory = "all";
+      }
 
       const tabTitle = state.view === "home" ? t.expLeadTitle : ({ skills: t.navSkills, plugins: t.navPlugins, mods: t.navMods, connectors: t.navConnectors }[state.view] || state.view);
       const snap = state.snapshotMeta;
@@ -1474,11 +1473,9 @@
       }).join("");
       const filterPanelHtml = state.filtersOpen
         ? '<div class="filter-panel" id="catalogFilterPanel">' +
-            '<div class="filter-field"><label for="fltType">' + escHtml(pt() ? "Tipo" : "Type") + '</label><select id="fltType" class="cli-select"><option value="all">' + (pt() ? "Todos" : "All") + '</option><option value="skill">Skill</option><option value="plugin">Plugin</option><option value="mod">Mod</option><option value="connector">' + (pt() ? "Conector" : "Connector") + '</option></select></div>' +
             '<div class="filter-field"><label for="fltCat">' + escHtml(pt() ? "Categoria" : "Category") + '</label><select id="fltCat" class="cli-select"><option value="all">' + (pt() ? "Todas" : "All") + '</option>' + catOpts + '</select></div>' +
             '<div class="filter-field"><label for="fltSub">' + escHtml(pt() ? "Subcategoria" : "Subcategory") + '</label><select id="fltSub" class="cli-select"><option value="all">' + (pt() ? "Todas" : "All") + '</option>' + subList.map(function (s) { return '<option value="' + escHtml(s) + '">' + escHtml(s) + '</option>'; }).join("") + '</select></div>' +
             '<div class="filter-field"><label for="fltTag">Tag</label><input id="fltTag" class="text-field mono" type="search" placeholder="ex: react, owasp..." value="' + escHtml(state.fTag) + '" /></div>' +
-            '<div class="filter-field"><label for="fltCli">CLI</label><select id="fltCli" class="cli-select"><option value="all">' + (pt() ? "Todos" : "All") + '</option><option value="claude">Claude Code</option><option value="agy">Antigravity</option><option value="codex">Codex</option><option value="generic">.agents/skills</option></select></div>' +
             '<div class="filter-field"><label for="fltRisk">' + escHtml(pt() ? "Risco" : "Risk") + '</label><select id="fltRisk" class="cli-select"><option value="all">' + (pt() ? "Todos" : "All") + '</option><option value="clean">' + (pt() ? "Somente limpos" : "Clean only") + '</option><option value="quarantine">' + (pt() ? "Somente quarentena" : "Quarantine only") + '</option></select></div>' +
             '<div class="filter-field"><label for="fltConf">' + escHtml(pt() ? "Confiança" : "Confidence") + '</label><select id="fltConf" class="cli-select"><option value="all">' + (pt() ? "Todas" : "All") + '</option><option value="high">' + (pt() ? "Alta (>=80%)" : "High (>=80%)") + '</option><option value="medium">' + (pt() ? "Média (60-79%)" : "Medium (60-79%)") + '</option><option value="low">' + (pt() ? "Baixa (<60%)" : "Low (<60%)") + '</option><option value="uncat">' + escHtml(domainLabel("uncategorized")) + '</option></select></div>' +
           '</div>'
@@ -1541,7 +1538,7 @@
       document.getElementById("btnToggleFilters").onclick = function () { state.filtersOpen = !state.filtersOpen; renderOtherView(); };
       const clrBtn = document.getElementById("btnClearFilters");
       if (clrBtn) clrBtn.onclick = function () {
-        state.fType = "all"; state.fCategory = "all"; state.fSubcategory = "all"; state.fTag = ""; state.fCli = "all"; state.fRisk = "all"; state.fConfidence = "all"; state.catalogPage = 1;
+        state.fCategory = "all"; state.fSubcategory = "all"; state.fTag = ""; state.fRisk = "all"; state.fConfidence = "all"; state.catalogPage = 1;
         renderOtherView();
       };
       if (state.filtersOpen) {
@@ -1551,10 +1548,8 @@
           el.value = state[key];
           el.onchange = function () { state[key] = this.value; if (resetSub) state.fSubcategory = "all"; state.catalogPage = 1; renderOtherView(); };
         };
-        bindSel("fltType", "fType", false);
         bindSel("fltCat", "fCategory", true);
         bindSel("fltSub", "fSubcategory", false);
-        bindSel("fltCli", "fCli", false);
         bindSel("fltRisk", "fRisk", false);
         bindSel("fltConf", "fConfidence", false);
         const tagEl = document.getElementById("fltTag");
@@ -1718,6 +1713,16 @@
     document.getElementById("lblSearch").textContent = t.lblSearch;
     document.getElementById("globalSearch").placeholder = t.searchPh;
     document.getElementById("lblCliSelect").textContent = t.lblCliSelect;
+    const isExploreView = ["home", "skills", "plugins", "mods", "connectors"].indexOf(state.view) !== -1;
+    const optAll = document.getElementById("optCliAll");
+    if (optAll) {
+      optAll.textContent = pt() ? "Todos os CLIs" : "All CLIs";
+      optAll.hidden = !isExploreView;
+      optAll.disabled = !isExploreView;
+    }
+    if (!isExploreView && state.cli === "all") {
+      state.cli = state.lastConcreteCli || "claude";
+    }
     document.getElementById("cliSelect").value = state.cli;
 
     const pill = document.getElementById("btnHealthPill");
@@ -1816,6 +1821,8 @@
     b.onclick = function () {
       state.view = b.getAttribute("data-view");
       state.invDetailIdx = null;
+      state.catalogDetailId = null;
+      state.catalogPage = 1;
       closePopover();
       document.getElementById("sidebar").classList.remove("is-open");
       document.getElementById("btnMenuToggle").setAttribute("aria-expanded", "false");
@@ -1843,6 +1850,8 @@
   };
   document.getElementById("cliSelect").onchange = function () {
     state.cli = this.value;
+    if (this.value !== "all") state.lastConcreteCli = this.value;
+    state.catalogPage = 1;
     state.hookConsentChecked = false;
     invalidateWrite();
     renderAll();
