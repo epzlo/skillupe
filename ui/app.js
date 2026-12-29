@@ -415,21 +415,26 @@
 
   function uiIcon(kind, size) {
     const sz = size || 16;
+    const pngMap = {
+      verified: "ui-verified.png",
+      quarantine: "ui-quarantine.png",
+      star: "ui-star.png",
+      fork: "ui-fork.png",
+      origin: "nav-repo.png",
+      contributors: "nav-profile.png",
+      queue: "nav-queue.png",
+      pack: "nav-builder.png",
+      plugin: "type-plugin.png",
+      mod: "type-mod.png",
+      connector: "type-connector.png",
+      audit: "testing-qa.png",
+      score: "data-analytics.png"
+    };
+    if (pngMap[kind]) {
+      return '<img src="assets/badges/' + pngMap[kind] + '" alt="" aria-hidden="true" width="' + sz + '" height="' + sz + '" style="display:inline-block;object-fit:contain;vertical-align:middle;flex-shrink:0;" />';
+    }
     const paths = {
-      verified: '<path d="M12 2l2.6 2.2 3.4-.3.7 3.3 2.9 1.7-1.3 3.1 1.3 3.1-2.9 1.7-.7 3.3-3.4-.3L12 22l-2.6-2.2-3.4.3-.7-3.3-2.9-1.7 1.3-3.1-1.3-3.1 2.9-1.7.7-3.3 3.4.3L12 2z" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 12.2l2.3 2.3 4.7-4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
-      origin: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
-      star: '<path d="M12 3l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1-4.4-4.3 6.1-.9L12 3z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
-      fork: '<circle cx="6" cy="6" r="2.5" stroke="currentColor" stroke-width="1.7"/><circle cx="18" cy="6" r="2.5" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="18" r="2.5" stroke="currentColor" stroke-width="1.7"/><path d="M6 8.5v2a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3v-2M12 13.5v2" stroke="currentColor" stroke-width="1.7"/>',
-      contributors: '<circle cx="9" cy="8" r="3" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0" stroke="currentColor" stroke-width="1.7"/><circle cx="17" cy="9" r="2.2" stroke="currentColor" stroke-width="1.6"/><path d="M16 14.5a4 4 0 0 1 4.5 4.5" stroke="currentColor" stroke-width="1.6"/>',
       activity: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
-      audit: '<path d="M12 3l7 3v5.5c0 4.5-3 7.5-7 9.5-4-2-7-5-7-9.5V6l7-3z" stroke="currentColor" stroke-width="1.7"/><path d="M9 12l2 2 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
-      score: '<circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.7"/><path d="M12 12l4-3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
-      queue: '<path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
-      pack: '<rect x="3" y="4" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="14" y="4" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="8.5" y="14" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/>',
-      plugin: '<path d="M12 2v6M8 8h8v5a4 4 0 0 1-8 0V8zM12 17v5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
-      mod: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.3 2.3-3-3 2.3-2.3z" stroke="currentColor" stroke-width="1.7"/>',
-      connector: '<circle cx="6" cy="12" r="3" stroke="currentColor" stroke-width="1.7"/><circle cx="18" cy="12" r="3" stroke="currentColor" stroke-width="1.7"/><path d="M9 12h6" stroke="currentColor" stroke-width="1.7"/>',
-      quarantine: '<path d="M12 3l9 16H3L12 3z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 9v4M12 16h.01" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
       rollback: '<path d="M4 9h10a5 5 0 1 1 0 10H8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M7.5 5.5L4 9l3.5 3.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
       local_edit: '<path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
       in_use: '<circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.7"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
@@ -439,7 +444,7 @@
       improves: '<path d="M12 19V5M6.5 10.5L12 5l5.5 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
       replaces: '<path d="M4 8h13l-3-3M20 16H7l3 3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>'
     };
-    return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" fill="none" aria-hidden="true">' + (paths[kind] || paths.origin) + '</svg>';
+    return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" fill="none" aria-hidden="true">' + (paths[kind] || paths.adds) + '</svg>';
   }
 
   function scoreRingSvg(val) {
@@ -698,9 +703,9 @@
         '<button type="button" class="skill-icon-btn js-hover-icon" data-skill="' + escHtml(sk.id) + '" data-focus-key="icon-' + escHtml(sk.id) + '" aria-haspopup="dialog" aria-expanded="false" aria-label="' + escHtml(sk.name) + '"><img src="assets/badges/' + escHtml(catIconFile(dom)) + '" alt="" aria-hidden="true" width="22" height="22" class="node-badge-ico" /></button>' +
         '<div style="min-width:0;flex:1;"><span class="node-title">' + escHtml(sk.name) + '</span>' + badge + '</div>' +
       '</div>' +
-      '<div class="badge-row">' + primaryCompatBadgeHtml(compatList, false) + catBadgeHtml(dom, false) + '</div>' +
       '<p class="node-desc">' + escHtml(sk.desc.slice(0, 140)) + '</p>' +
       '<div class="row-wrap">' + acts.join("") + '</div>' +
+      '<div class="node-badge-footer">' + compatBadgesSquareHtml(compatList) + catBadgeSquareHtml(dom) + '</div>' +
     '</article>';
   }
 
@@ -1038,16 +1043,32 @@
     return { cls: "b-compat-generic", icon: "compat-generic.png", label: compatBadgeText("GENÉRICO") };
   }
 
-  function compatBadgeHtml(b, large, extraSuffix) {
-    const m = compatBadgeMeta(b);
-    const sz = large ? 16 : 14;
-    return '<span class="sk-badge ' + m.cls + (large ? ' is-lg' : '') + '"><img src="assets/badges/' + m.icon + '" alt="" aria-hidden="true" width="' + sz + '" height="' + sz + '" class="sk-badge-ico" /><span>' + escHtml(m.label + (extraSuffix || "")) + '</span></span>';
+  function normalizedCompatBadges(rawList) {
+    const src = (rawList && rawList.length) ? rawList : [];
+    const has = function (k) { return src.indexOf(k) !== -1; };
+    if (has("TODOS") || (has("CLAUDE") && has("AGY") && has("CODEX"))) {
+      return ["TODOS"];
+    }
+    const specifics = [];
+    if (has("CLAUDE")) specifics.push("CLAUDE");
+    if (has("AGY")) specifics.push("AGY");
+    if (has("CODEX")) specifics.push("CODEX");
+    if (specifics.length) return specifics;
+    return ["GENÉRICO"];
   }
 
-  function primaryCompatBadgeHtml(badges, large) {
-    const list = (badges && badges.length) ? badges : ["GENÉRICO"];
-    const suffix = list.length > 1 ? (" +" + (list.length - 1)) : "";
-    return compatBadgeHtml(list[0], large, suffix);
+  function compatBadgeHtml(b, large) {
+    const m = compatBadgeMeta(b);
+    const sz = large ? 16 : 14;
+    return '<span class="sk-badge ' + m.cls + (large ? ' is-lg' : '') + '"><img src="assets/badges/' + m.icon + '" alt="" aria-hidden="true" width="' + sz + '" height="' + sz + '" class="sk-badge-ico" /><span>' + escHtml(m.label) + '</span></span>';
+  }
+
+  function compatBadgesSquareHtml(rawList) {
+    return normalizedCompatBadges(rawList).map(function (b) {
+      const m = compatBadgeMeta(b);
+      const tip = (pt() ? "Compatibilidade: " : "Compatibility: ") + m.label;
+      return '<button type="button" class="sk-badge-sq ' + m.cls + ' js-tip-target" aria-label="' + escHtml(tip) + '" data-tip="' + escHtml(tip) + '"><img src="assets/badges/' + m.icon + '" alt="" aria-hidden="true" width="16" height="16" class="sk-badge-ico" /></button>';
+    }).join("");
   }
 
   function typeBadgeMeta(it) {
@@ -1064,6 +1085,12 @@
     return '<span class="sk-badge ' + m.cls + (large ? ' is-lg' : '') + '"><img src="assets/badges/' + m.icon + '" alt="" aria-hidden="true" width="' + sz + '" height="' + sz + '" class="sk-badge-ico" /><span>' + escHtml(m.label) + '</span></span>';
   }
 
+  function typeBadgeSquareHtml(it) {
+    const m = typeBadgeMeta(it);
+    const tip = (pt() ? "Tipo: " : "Type: ") + m.label;
+    return '<button type="button" class="sk-badge-sq ' + m.cls + ' js-tip-target" aria-label="' + escHtml(tip) + '" data-tip="' + escHtml(tip) + '"><img src="assets/badges/' + m.icon + '" alt="" aria-hidden="true" width="16" height="16" class="sk-badge-ico" /></button>';
+  }
+
   function catIconFile(dom) {
     const k = dom || "uncategorized";
     return DOMAIN_LABELS[k] ? (k + ".png") : "uncategorized.png";
@@ -1075,11 +1102,77 @@
     return '<span class="sk-badge b-cat-' + escHtml(k) + (large ? ' is-lg' : '') + '"><img src="assets/badges/' + escHtml(k) + '.png" alt="" aria-hidden="true" width="' + sz + '" height="' + sz + '" class="sk-badge-ico" /><span>' + escHtml((prefix || "") + domainLabel(k)) + '</span></span>';
   }
 
+  function catBadgeSquareHtml(dom) {
+    const k = DOMAIN_LABELS[dom] ? dom : "uncategorized";
+    const tip = (pt() ? "Categoria: " : "Category: ") + domainLabel(k);
+    return '<button type="button" class="sk-badge-sq b-cat-' + escHtml(k) + ' js-tip-target" aria-label="' + escHtml(tip) + '" data-tip="' + escHtml(tip) + '"><img src="assets/badges/' + escHtml(k) + '.png" alt="" aria-hidden="true" width="16" height="16" class="sk-badge-ico" /></button>';
+  }
+
+  function quarantineBadgeSquareHtml() {
+    const tip = pt() ? "Quarentena: requer revisão antes de instalar" : "Quarantine: review required before install";
+    return '<button type="button" class="sk-badge-sq tag-quar js-tip-target" aria-label="' + escHtml(tip) + '" data-tip="' + escHtml(tip) + '"><img src="assets/badges/ui-quarantine.png" alt="" aria-hidden="true" width="16" height="16" class="sk-badge-ico" /></button>';
+  }
+
   function itemPrimaryIconSrc(it) {
     const dom = it.domain_category || "uncategorized";
     if (dom !== "uncategorized" && DOMAIN_LABELS[dom]) return "assets/badges/" + dom + ".png";
     return "assets/badges/" + typeBadgeMeta(it).icon;
   }
+
+  const tipEl = document.getElementById("badgeTooltip");
+  let activeTipTarget = null;
+  function showBadgeTooltip(target) {
+    if (!tipEl || !target) return;
+    const text = target.getAttribute("data-tip");
+    if (!text) return;
+    activeTipTarget = target;
+    tipEl.textContent = text;
+    tipEl.hidden = false;
+    const r = target.getBoundingClientRect();
+    const tw = tipEl.offsetWidth || 140;
+    const th = tipEl.offsetHeight || 28;
+    const vw = document.documentElement.clientWidth;
+    let left = r.left + (r.width / 2) - (tw / 2);
+    left = Math.max(8, Math.min(left, vw - tw - 8));
+    let top = r.top - th - 8;
+    if (top < 8) top = r.bottom + 8;
+    tipEl.style.left = Math.round(left) + "px";
+    tipEl.style.top = Math.round(top) + "px";
+  }
+  function hideBadgeTooltip() {
+    if (!tipEl) return;
+    tipEl.hidden = true;
+    activeTipTarget = null;
+  }
+  document.addEventListener("mouseover", function (ev) {
+    const t = ev.target && ev.target.closest ? ev.target.closest(".js-tip-target") : null;
+    if (t) showBadgeTooltip(t);
+  });
+  document.addEventListener("mouseout", function (ev) {
+    const t = ev.target && ev.target.closest ? ev.target.closest(".js-tip-target") : null;
+    if (t && (!ev.relatedTarget || !t.contains(ev.relatedTarget))) hideBadgeTooltip();
+  });
+  document.addEventListener("focusin", function (ev) {
+    const t = ev.target && ev.target.closest ? ev.target.closest(".js-tip-target") : null;
+    if (t) showBadgeTooltip(t);
+  });
+  document.addEventListener("focusout", function (ev) {
+    const t = ev.target && ev.target.closest ? ev.target.closest(".js-tip-target") : null;
+    if (t) hideBadgeTooltip();
+  });
+  document.addEventListener("click", function (ev) {
+    const t = ev.target && ev.target.closest ? ev.target.closest(".sk-badge-sq.js-tip-target") : null;
+    if (t) {
+      ev.stopPropagation();
+      if (activeTipTarget === t && !tipEl.hidden) hideBadgeTooltip();
+      else showBadgeTooltip(t);
+      return;
+    }
+    if (activeTipTarget && (!ev.target || !ev.target.closest || !ev.target.closest(".js-tip-target"))) {
+      hideBadgeTooltip();
+    }
+  });
+  document.addEventListener("scroll", hideBadgeTooltip, true);
 
   function itemCompatBadges(it) {
     if (it.compat_badges && it.compat_badges.length) return it.compat_badges;
@@ -1433,7 +1526,7 @@
                 '<a class="origin-link" href="' + escHtml(it.repo_url) + '" target="_blank" rel="noopener noreferrer">' + escHtml(it.repo_url) + '</a>' +
               '</div>' +
               '<div class="badge-row">' +
-                itemCompatBadges(it).map(function (b) { return compatBadgeHtml(b, true); }).join("") +
+                normalizedCompatBadges(itemCompatBadges(it)).map(function (b) { return compatBadgeHtml(b, true); }).join("") +
                 (it.compat_confidence !== null && it.compat_confidence !== undefined ? '<span class="tag-neutral mono">' + escHtml("Compat.: " + Math.round(it.compat_confidence * 100) + "%") + '</span>' : '') +
               '</div>' +
               (it.compat_evidence && it.compat_evidence.length ? '<div class="evidence-list">' + it.compat_evidence.map(function (ev) { return '<span class="tag-neutral mono">' + escHtml(ev) + '</span>'; }).join("") + '</div>' : '') +
@@ -1544,12 +1637,21 @@
           '</div>'
         : '<div class="snap-strip"><span class="tag-neutral">' + escHtml(t.expNotice) + '</span></div>';
 
-      const catOpts = Object.keys(DOMAIN_LABELS).map(function (k) {
-        return '<option value="' + k + '">' + escHtml(domainLabel(k)) + '</option>';
-      }).join("");
+      const selCatTag = state.fCategory === "all"
+        ? '<span class="cat-dd-tag-sq"><img src="assets/badges/nav-home.png" alt="" aria-hidden="true" /></span><span>' + escHtml(pt() ? "Todas" : "All") + '</span>'
+        : '<span class="cat-dd-tag-sq b-cat-' + escHtml(state.fCategory) + '"><img src="assets/badges/' + escHtml(catIconFile(state.fCategory)) + '" alt="" aria-hidden="true" /></span><span>' + escHtml(domainLabel(state.fCategory)) + '</span>';
+      const catMenuOpts = '<button type="button" role="option" class="cat-dd-opt" data-val="all" aria-selected="' + (state.fCategory === "all" ? "true" : "false") + '"><span class="cat-dd-tag-sq"><img src="assets/badges/nav-home.png" alt="" aria-hidden="true" /></span><span>' + escHtml(pt() ? "Todas" : "All") + '</span></button>' +
+        Object.keys(DOMAIN_LABELS).map(function (k) {
+          return '<button type="button" role="option" class="cat-dd-opt" data-val="' + k + '" aria-selected="' + (state.fCategory === k ? "true" : "false") + '"><span class="cat-dd-tag-sq b-cat-' + k + '"><img src="assets/badges/' + k + '.png" alt="" aria-hidden="true" /></span><span>' + escHtml(domainLabel(k)) + '</span></button>';
+        }).join("");
       const filterPanelHtml = state.filtersOpen
         ? '<div class="filter-panel" id="catalogFilterPanel">' +
-            '<div class="filter-field"><label for="fltCat">' + escHtml(pt() ? "Categoria" : "Category") + '</label><select id="fltCat" class="cli-select"><option value="all">' + (pt() ? "Todas" : "All") + '</option>' + catOpts + '</select></div>' +
+            '<div class="filter-field"><span id="lblFltCat" style="font-size:11.5px;font-weight:600;color:var(--text-secondary);">' + escHtml(pt() ? "Categoria" : "Category") + '</span>' +
+              '<div class="cat-dd" id="catFilterDropdown">' +
+                '<button type="button" id="fltCatBtn" class="cat-dd-trigger" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="lblFltCat fltCatBtn"><span class="cat-dd-val">' + selCatTag + '</span><span class="cat-dd-caret" aria-hidden="true"></span></button>' +
+                '<div id="fltCatList" class="cat-dd-menu" role="listbox" aria-labelledby="lblFltCat" hidden>' + catMenuOpts + '</div>' +
+              '</div>' +
+            '</div>' +
             '<div class="filter-field"><label for="fltSub">' + escHtml(pt() ? "Subcategoria" : "Subcategory") + '</label><select id="fltSub" class="cli-select"><option value="all">' + (pt() ? "Todas" : "All") + '</option>' + subList.map(function (s) { return '<option value="' + escHtml(s) + '">' + escHtml(s) + '</option>'; }).join("") + '</select></div>' +
             '<div class="filter-field"><label for="fltTag">Tag</label><input id="fltTag" class="text-field mono" type="search" placeholder="ex: react, owasp..." value="' + escHtml(state.fTag) + '" /></div>' +
             '<div class="filter-field"><label for="fltRisk">' + escHtml(pt() ? "Risco" : "Risk") + '</label><select id="fltRisk" class="cli-select"><option value="all">' + (pt() ? "Todos" : "All") + '</option><option value="clean">' + (pt() ? "Somente limpos" : "Clean only") + '</option><option value="quarantine">' + (pt() ? "Somente quarentena" : "Quarantine only") + '</option></select></div>' +
@@ -1583,29 +1685,29 @@
           ? '<div class="detail-panel empty-state-box"><img src="assets/branding/skillupe-penguin-09.png" alt="" aria-hidden="true" width="64" height="64" class="mascot-inline" /><p class="muted-note" style="margin:0;">' + escHtml(pt() ? "Nenhum item corresponde à busca e aos filtros atuais." : "No items match the current search and filters.") + '</p></div>'
           : '<div class="card-grid">' + pageItems.map(function (it) {
               const rawDesc = pt() ? it.short_desc_pt : it.short_desc_en;
-              const shortDesc = rawDesc.length > 88 ? rawDesc.slice(0, 85).trim() + "..." : rawDesc;
+              const shortDesc = rawDesc.length > 96 ? rawDesc.slice(0, 93).trim() + "..." : rawDesc;
               const dom = it.domain_category || "uncategorized";
               const isRisk = Boolean(it.quarantine_required || (it.risk_flags && it.risk_flags.length));
               const isVer = it.data_origin === "real_github_verified" || it.data_origin === "mcp_registry_verified";
-              return '<button type="button" class="catalog-card' + (isRisk ? ' is-risk' : '') + ' js-open-cat" data-id="' + escHtml(it.id) + '">' +
-                '<div class="node-head" style="width:100%;align-items:center;">' +
-                  '<span class="card-icon-lg" aria-hidden="true"><img src="' + escHtml(itemPrimaryIconSrc(it)) + '" alt="" aria-hidden="true" width="28" height="28" class="card-badge-ico" /></span>' +
-                  '<div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:5px;">' +
-                    '<strong class="mono" style="overflow-wrap:anywhere;">' + escHtml(it.name) + '</strong>' +
-                    '<div class="badge-row">' +
-                      primaryCompatBadgeHtml(itemCompatBadges(it), false) +
-                      typeBadgeHtml(it, false) +
-                      catBadgeHtml(dom, false) +
-                    '</div>' +
+              return '<article class="catalog-card' + (isRisk ? ' is-risk' : '') + '">' +
+                '<button type="button" class="card-main-btn js-open-cat" data-id="' + escHtml(it.id) + '">' +
+                  '<div class="node-head" style="width:100%;align-items:center;">' +
+                    '<span class="card-icon-lg" aria-hidden="true"><img src="' + escHtml(itemPrimaryIconSrc(it)) + '" alt="" aria-hidden="true" width="28" height="28" class="card-badge-ico" /></span>' +
+                    '<strong class="mono" style="flex:1;min-width:0;overflow-wrap:anywhere;">' + escHtml(it.name) + '</strong>' +
                   '</div>' +
+                  '<span style="font-size:12.5px;color:var(--text-primary);">' + escHtml(shortDesc) + '</span>' +
+                  '<div class="row-wrap">' +
+                    '<span class="meta-inline">' + (isVer ? uiIcon("verified", 14) : uiIcon("origin", 14)) + ' ' + escHtml(originTagLabel(it.data_origin)) + '</span>' +
+                    (it.github_stars ? '<span class="meta-inline mono">' + uiIcon("star", 14) + ' ' + fmtNum(it.github_stars) + '</span>' : '') +
+                  '</div>' +
+                '</button>' +
+                '<div class="card-badge-footer">' +
+                  compatBadgesSquareHtml(itemCompatBadges(it)) +
+                  typeBadgeSquareHtml(it) +
+                  catBadgeSquareHtml(dom) +
+                  (isRisk ? quarantineBadgeSquareHtml() : '') +
                 '</div>' +
-                '<span style="font-size:12.5px;color:var(--text-primary);">' + escHtml(shortDesc) + '</span>' +
-                '<div class="row-wrap">' +
-                  (isRisk ? '<span class="tag-quar">' + uiIcon("quarantine", 13) + ' ' + escHtml(pt() ? "Quarentena" : "Quarantine") + '</span>' : '') +
-                  '<span class="meta-inline">' + (isVer ? uiIcon("verified", 13) : uiIcon("origin", 13)) + ' ' + escHtml(originTagLabel(it.data_origin)) + '</span>' +
-                  (it.github_stars ? '<span class="meta-inline mono">' + uiIcon("star", 13) + ' ' + fmtNum(it.github_stars) + '</span>' : '') +
-                '</div>' +
-              '</button>';
+              '</article>';
             }).join("") + '</div>') +
         pageBarHtml;
 
@@ -1618,13 +1720,60 @@
         renderOtherView();
       };
       if (state.filtersOpen) {
+        const ddBtn = document.getElementById("fltCatBtn");
+        const ddList = document.getElementById("fltCatList");
+        if (ddBtn && ddList) {
+          const closeDd = function (returnFocus) {
+            ddList.hidden = true;
+            ddBtn.setAttribute("aria-expanded", "false");
+            ddBtn.removeAttribute("aria-controls");
+            if (returnFocus) ddBtn.focus();
+          };
+          const openDd = function () {
+            ddList.hidden = false;
+            ddBtn.setAttribute("aria-expanded", "true");
+            ddBtn.setAttribute("aria-controls", "fltCatList");
+            const cur = ddList.querySelector('[aria-selected="true"]') || ddList.querySelector(".cat-dd-opt");
+            if (cur) cur.focus();
+          };
+          ddBtn.onclick = function (e) {
+            e.stopPropagation();
+            if (ddList.hidden) openDd();
+            else closeDd(false);
+          };
+          ddBtn.onkeydown = function (e) {
+            if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              openDd();
+            }
+          };
+          const opts = Array.from(ddList.querySelectorAll(".cat-dd-opt"));
+          opts.forEach(function (opt, idx) {
+            opt.onclick = function (e) {
+              e.stopPropagation();
+              state.fCategory = opt.getAttribute("data-val") || "all";
+              state.fSubcategory = "all";
+              state.catalogPage = 1;
+              closeDd(false);
+              renderOtherView();
+              const nb = document.getElementById("fltCatBtn");
+              if (nb) nb.focus();
+            };
+            opt.onkeydown = function (e) {
+              if (e.key === "Escape") { e.preventDefault(); closeDd(true); }
+              else if (e.key === "ArrowDown") { e.preventDefault(); opts[(idx + 1) % opts.length].focus(); }
+              else if (e.key === "ArrowUp") { e.preventDefault(); opts[(idx - 1 + opts.length) % opts.length].focus(); }
+              else if (e.key === "Home") { e.preventDefault(); opts[0].focus(); }
+              else if (e.key === "End") { e.preventDefault(); opts[opts.length - 1].focus(); }
+            };
+          });
+        }
         const bindSel = function (id, key, resetSub) {
           const el = document.getElementById(id);
           if (!el) return;
           el.value = state[key];
           el.onchange = function () { state[key] = this.value; if (resetSub) state.fSubcategory = "all"; state.catalogPage = 1; renderOtherView(); };
         };
-        bindSel("fltCat", "fCategory", true);
         bindSel("fltSub", "fSubcategory", false);
         bindSel("fltRisk", "fRisk", false);
         bindSel("fltConf", "fConfidence", false);
@@ -1652,7 +1801,7 @@
           root.innerHTML = '<div class="detail-panel">' +
             '<div><button type="button" class="btn" id="btnQBack">← ' + escHtml(pt() ? "Voltar à Fila" : "Back to Queue") + '</button></div>' +
             '<div class="row-wrap"><img src="' + escHtml(itemPrimaryIconSrc(it)) + '" alt="" aria-hidden="true" width="32" height="32" class="detail-badge-ico" /><h1 class="page-h1">' + escHtml(it.name) + '</h1>' + typeBadgeHtml(it, true) + catBadgeHtml(it.domain_category || "uncategorized", true) + '<span class="' + rel.cls + '">' + escHtml(rel.lbl) + '</span>' + (it.installed_in_sandbox ? '<span class="tag-ok">Sandbox OK</span>' : '') + '</div>' +
-            '<div class="badge-row">' + itemCompatBadges(it).map(function (b) { return compatBadgeHtml(b, true); }).join("") + '</div>' +
+            '<div class="badge-row">' + normalizedCompatBadges(itemCompatBadges(it)).map(function (b) { return compatBadgeHtml(b, true); }).join("") + '</div>' +
             '<div class="detail-box"><span class="meta-inline">' + uiIcon("origin", 14) + ' <strong class="mono">' + escHtml(it.repo || it.creator || "") + '</strong></span>' + (it.risk_flags && it.risk_flags.length ? it.risk_flags.map(function (rf) { return '<span class="tag-quar">• ' + escHtml(rf) + '</span>'; }).join("") : '') + '</div>' +
             '<div class="detail-box"><strong>' + escHtml(t.qCompareTitle) + '</strong><div class="compare-grid">' +
               '<div class="detail-box"><strong>' + escHtml(pt() ? "Instalado atual" : "Currently installed") + '</strong><span>' + escHtml(currentLocal ? currentLocal.name + " (" + currentLocal.source + ")" : (pt() ? "Não instalado" : "Not installed")) + '</span></div>' +
@@ -1712,13 +1861,21 @@
           : '<div class="card-grid">' + qItems.map(function (it) {
               const rel = relationBadge(it);
               const dom = it.domain_category || "uncategorized";
-              return '<button type="button" class="catalog-card' + (it.quarantine_required || (it.risk_flags && it.risk_flags.length) ? ' is-risk' : '') + ' js-open-q" data-id="' + escHtml(it.id) + '">' +
-                '<div class="space-between"><div class="row-wrap"><img src="' + escHtml(itemPrimaryIconSrc(it)) + '" alt="" aria-hidden="true" width="24" height="24" class="node-badge-ico" /><strong class="mono">' + escHtml(it.name) + '</strong></div><span class="' + rel.cls + '">' + escHtml(rel.lbl) + '</span></div>' +
-                '<div class="badge-row">' + primaryCompatBadgeHtml(itemCompatBadges(it), false) + typeBadgeHtml(it, false) + catBadgeHtml(dom, false) + '</div>' +
-                '<span class="muted-note mono">' + escHtml(it.repo || it.creator || "") + '</span>' +
-                '<span class="muted-note">' + escHtml((pt() ? it.relation_reason_pt : it.relation_reason_en) || (pt() ? "Item adicionado à fila para revisão segura." : "Item queued for safe review.")) + '</span>' +
-                (it.installed_in_sandbox ? '<span class="tag-ok" style="align-self:flex-start;">Sandbox OK</span>' : '') +
-              '</button>';
+              const isRisk = Boolean(it.quarantine_required || (it.risk_flags && it.risk_flags.length));
+              return '<article class="catalog-card' + (isRisk ? ' is-risk' : '') + '">' +
+                '<button type="button" class="card-main-btn js-open-q" data-id="' + escHtml(it.id) + '">' +
+                  '<div class="space-between" style="width:100%;"><div class="row-wrap"><img src="' + escHtml(itemPrimaryIconSrc(it)) + '" alt="" aria-hidden="true" width="24" height="24" class="node-badge-ico" /><strong class="mono">' + escHtml(it.name) + '</strong></div><span class="' + rel.cls + '">' + escHtml(rel.lbl) + '</span></div>' +
+                  '<span class="muted-note mono">' + escHtml(it.repo || it.creator || "") + '</span>' +
+                  '<span class="muted-note">' + escHtml((pt() ? it.relation_reason_pt : it.relation_reason_en) || (pt() ? "Item adicionado à fila para revisão segura." : "Item queued for safe review.")) + '</span>' +
+                  (it.installed_in_sandbox ? '<span class="tag-ok" style="align-self:flex-start;">Sandbox OK</span>' : '') +
+                '</button>' +
+                '<div class="card-badge-footer">' +
+                  compatBadgesSquareHtml(itemCompatBadges(it)) +
+                  typeBadgeSquareHtml(it) +
+                  catBadgeSquareHtml(dom) +
+                  (isRisk ? quarantineBadgeSquareHtml() : '') +
+                '</div>' +
+              '</article>';
             }).join("") + '</div>');
       const bOpen = document.getElementById("btnQBatchOpen");
       if (bOpen) bOpen.onclick = function () { state.queueBatchConfirmOpen = true; renderOtherView(); };
@@ -1828,8 +1985,18 @@
     }
     document.getElementById("btnLangToggle").textContent = t.langBtn;
     document.getElementById("badgeAppVer").textContent = "v" + state.runtime.app_version;
-    document.getElementById("runtimeBadge").textContent =
-      (state.inventory.is_simulated ? "[Simulado] " : "Rust/Tauri ") + state.runtime.session_type;
+    const repoLink = document.getElementById("linkGithubRepo");
+    const profLink = document.getElementById("linkGithubProfile");
+    if (repoLink) {
+      const rt = pt() ? "Repositório do Skillupe no GitHub" : "Skillupe repository on GitHub";
+      repoLink.setAttribute("aria-label", rt);
+      repoLink.setAttribute("data-tip", rt);
+    }
+    if (profLink) {
+      const ptLbl = pt() ? "Perfil de André no GitHub" : "André's profile on GitHub";
+      profLink.setAttribute("aria-label", ptLbl);
+      profLink.setAttribute("data-tip", ptLbl);
+    }
 
     document.querySelectorAll(".side-btn").forEach(function (b) {
       if (b.getAttribute("data-view") === state.view) b.setAttribute("aria-current", "page");
@@ -2024,6 +2191,14 @@
       }
     }
     if (ev.key === "Escape") {
+      hideBadgeTooltip();
+      const ddList = document.getElementById("fltCatList");
+      const ddBtn = document.getElementById("fltCatBtn");
+      if (ddList && !ddList.hidden) {
+        ddList.hidden = true;
+        if (ddBtn) { ddBtn.setAttribute("aria-expanded", "false"); ddBtn.removeAttribute("aria-controls"); ddBtn.focus(); }
+        return;
+      }
       const sb = document.getElementById("sidebar");
       if (sb.classList.contains("is-open")) {
         sb.classList.remove("is-open");

@@ -23,7 +23,7 @@
           <span class="nav-group-label" id="grpExplore">Explorar</span>
           <button type="button" class="side-btn" data-view="home">
             <span class="side-btn-left">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z" stroke="currentColor" stroke-width="1.7"/></svg>
+              <img src="assets/badges/nav-home.png" alt="" aria-hidden="true" width="18" height="18" class="side-badge-ico" />
               <span id="navHome">Destaques</span>
             </span>
             <span class="side-meta"><kbd class="side-kbd">Alt+2</kbd></span>
@@ -58,28 +58,28 @@
           <span class="nav-group-label" id="grpManage">Gestão</span>
           <button type="button" class="side-btn" data-view="builder" aria-current="page">
             <span class="side-btn-left">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="14" y="4" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="8.5" y="14" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/></svg>
+              <img src="assets/badges/nav-builder.png" alt="" aria-hidden="true" width="18" height="18" class="side-badge-ico" />
               <span id="navBuilder">Montador de Pacotes</span>
             </span>
             <span class="side-meta"><kbd class="side-kbd">Alt+1</kbd></span>
           </button>
           <button type="button" class="side-btn" data-view="queue">
             <span class="side-btn-left">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              <img src="assets/badges/nav-queue.png" alt="" aria-hidden="true" width="18" height="18" class="side-badge-ico" />
               <span id="navQueue">Fila de Espera</span>
             </span>
             <span class="side-meta"><span class="side-count" id="cntQueue">0</span><kbd class="side-kbd">Alt+3</kbd></span>
           </button>
           <button type="button" class="side-btn" data-view="inventory">
             <span class="side-btn-left">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6h16v12H4zM4 10h16" stroke="currentColor" stroke-width="1.7"/></svg>
+              <img src="assets/badges/nav-inventory.png" alt="" aria-hidden="true" width="18" height="18" class="side-badge-ico" />
               <span id="navInventory">Inventário e Quarentena</span>
             </span>
             <span class="side-meta"><span class="side-count" id="cntInv">0</span><kbd class="side-kbd">Alt+4</kbd></span>
           </button>
           <button type="button" class="side-btn" data-view="settings">
             <span class="side-btn-left">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="3.5" stroke="currentColor" stroke-width="1.7"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              <img src="assets/badges/nav-settings.png" alt="" aria-hidden="true" width="18" height="18" class="side-badge-ico" />
               <span id="navSettings">Configurações</span>
             </span>
             <span class="side-meta"><kbd class="side-kbd">Alt+5</kbd></span>
@@ -88,7 +88,12 @@
       </nav>
 
       <div class="side-footer">
-        <span class="mono side-runtime" id="runtimeBadge"></span>
+        <a href="https://github.com/epzlo/skillupe" target="_blank" rel="noopener noreferrer" class="side-ext-link js-tip-target" id="linkGithubRepo" aria-label="Repositório do Skillupe no GitHub" data-tip="Repositório do Skillupe no GitHub">
+          <img src="assets/badges/nav-repo.png" alt="" aria-hidden="true" width="20" height="20" class="side-badge-ico" />
+        </a>
+        <a href="https://github.com/epzlo" target="_blank" rel="noopener noreferrer" class="side-ext-link js-tip-target" id="linkGithubProfile" aria-label="Perfil de André no GitHub" data-tip="Perfil de André no GitHub">
+          <img src="assets/badges/nav-profile.png" alt="" aria-hidden="true" width="20" height="20" class="side-badge-ico" />
+        </a>
       </div>
     </aside>
 
@@ -101,7 +106,7 @@
           </button>
           <button type="button" class="btn" id="btnCollapseSidebar" aria-pressed="false">Recolher sidebar</button>
           <div class="search-shell">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="#B8B8B8" stroke-width="1.7"/><path d="M16 16l4.5 4.5" stroke="#B8B8B8" stroke-width="1.7" stroke-linecap="round"/></svg>
+            <img src="assets/badges/ui-search.png" alt="" aria-hidden="true" width="18" height="18" class="side-badge-ico" />
             <label for="globalSearch" class="sr-only" id="lblSearch">Buscar no Skillupe</label>
             <input type="search" id="globalSearch" class="search-input" />
           </div>
@@ -303,6 +308,8 @@
       <button type="button" class="btn" id="popBtnClose"></button>
     </div>
   </div>
+
+  <div id="badgeTooltip" class="badge-tooltip" role="tooltip" hidden></div>
 
   <script src="app.js"></script>
 </body>

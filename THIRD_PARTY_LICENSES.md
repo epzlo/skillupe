@@ -16,6 +16,6 @@ Auditoria executada em `2026-12-29` via `cargo metadata` sobre todas as **390** 
 - **JetBrains Mono** (`JetBrains/JetBrainsMono`): `SIL OFL 1.1` (código `Apache 2.0`).
 - **Nerd Fonts / JetBrainsMono NFP** (`ryanoasis/nerd-fonts`): `MIT` + `SIL OFL 1.1`.
 - **Ícones da UI e Badges (Etapa 5):**
-  - 21 ícones base (`15` categorias + `4` tipos + `CPU TODOS` + `Genérico`) gerados pelo mantenedor no Gemini (Nano Banana 3), preservados em `assets/branding/icons-raw/`, recortados, limpos e padronizados em `ui/assets/badges/` e `assets/branding/badges/` (com simplificação geométrica local em `ai-ml`, `mobile`, `type-connector` e `productivity-business` para legibilidade em `14px`/`16px`).
+  - 33 ícones base (`15` categorias + `4` tipos + `CPU TODOS` + `Genérico` + `12` ícones de navegação/rodapé/busca/metadados) gerados pelo mantenedor no Gemini (Nano Banana 3), preservados em `assets/branding/icons-raw/`, recortados, limpos e padronizados em `ui/assets/badges/` e `assets/branding/badges/` (com simplificação geométrica local em `ai-ml`, `mobile`, `type-connector` e `productivity-business` para legibilidade em `14px`/`16px`).
   - `CLAUDE`, `AGY` e `CODEX`: marcas oficiais de Anthropic, Google e OpenAI são proprietárias sem licença livre compatível com redistribuição em binário `AGPL-3.0-or-later`; por isso, o Skillupe usa 3 símbolos geométricos neutros preenchidos próprios (`compat-claude.png`, `compat-agy.png`, `compat-codex.png`) acompanhados do nome escrito na badge.
   - SVGs estruturais auxiliares próprios do Skillupe (zero ícones de terceiros).
