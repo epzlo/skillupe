@@ -1,0 +1,11 @@
+[Unit]
+Description=Coleta semanal ampla do catalogo Skillupe
+
+[Timer]
+OnCalendar=Sun *-*-* 03:00:00 UTC
+Persistent=true
+RandomizedDelaySec=30m
+Unit=skillupe-worker@weekly.service
+
+[Install]
+WantedBy=timers.target

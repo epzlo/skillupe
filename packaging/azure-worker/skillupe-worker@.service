@@ -1,0 +1,29 @@
+[Unit]
+Description=Worker do catalogo Skillupe (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=skillupe
+Group=skillupe
+EnvironmentFile=/etc/skillupe/crawler.env
+ExecStart=/usr/local/lib/skillupe-worker/run.sh %i
+TimeoutStartSec=12h
+Nice=10
+IOSchedulingClass=idle
+CPUQuota=150%
+MemoryMax=650M
+MemorySwapMax=1536M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/skillupe /opt/skillupe
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

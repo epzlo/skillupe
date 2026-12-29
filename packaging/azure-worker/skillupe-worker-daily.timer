@@ -1,0 +1,11 @@
+[Unit]
+Description=Coleta diaria do catalogo Skillupe
+
+[Timer]
+OnCalendar=*-*-* 06:15:00 UTC
+Persistent=true
+RandomizedDelaySec=20m
+Unit=skillupe-worker@daily.service
+
+[Install]
+WantedBy=timers.target
