@@ -14,6 +14,8 @@ pub struct SnapshotCounts {
     pub repositories_scanned: usize,
     pub skills_indexed: usize,
     pub risk_flagged: usize,
+    #[serde(default)]
+    pub homonym_distinct_groups: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -24,17 +26,30 @@ pub struct QaSampling {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryStrategyInfo {
+    pub mode: String,
+    pub offline_fallback: bool,
+    pub checksum_required: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SnapshotManifest {
     pub schema_version: String,
     pub method_version: String,
     pub mode: String,
     pub generated_at_utc: String,
+    #[serde(default)]
+    pub interrupted_by_rate_limit: bool,
+    #[serde(default)]
+    pub discovery_layers: BTreeMap<String, usize>,
     pub inclusion_criteria: Vec<String>,
     pub counts: SnapshotCounts,
     pub exclusion_counts_by_category: BTreeMap<String, usize>,
     pub grouped_exact_forks_count: usize,
     pub known_gaps: Vec<String>,
     pub qa_sampling_fp_fn: QaSampling,
+    #[serde(default)]
+    pub delivery_strategy: Option<DeliveryStrategyInfo>,
     pub catalog_file: String,
     pub sha256: String,
 }
@@ -42,22 +57,52 @@ pub struct SnapshotManifest {
 #[derive(Debug, Clone, Deserialize)]
 struct RawSnapshotEntry {
     id: String,
+    #[serde(default)]
+    item_type: Option<String>,
     tab: String,
     data_origin: String,
     name: String,
     creator: String,
+    #[serde(default)]
+    repo: Option<String>,
     repo_url: String,
+    #[serde(default)]
+    path: Option<String>,
+    #[serde(default)]
+    skill_path: Option<String>,
     short_desc_pt: String,
     short_desc_en: String,
+    #[serde(default)]
+    license: Option<String>,
     category: String,
+    #[serde(default)]
+    domain_category: Option<String>,
+    #[serde(default)]
+    subcategories: Vec<String>,
+    #[serde(default)]
+    tags: Vec<String>,
+    #[serde(default)]
+    classification_confidence: Option<f64>,
     cli_compat: Vec<String>,
     github_stars: Option<u64>,
+    #[serde(default)]
+    github_forks: Option<u64>,
     github_contributors: Option<u32>,
+    #[serde(default)]
+    pushed_at: Option<String>,
     recent_activity_days: Option<u32>,
+    #[serde(default)]
+    branch: Option<String>,
+    #[serde(default)]
+    commit_sha: Option<String>,
     external_audit_status: Option<String>,
     collected_at: String,
     prerequisites: Vec<String>,
     risk_flags: Vec<String>,
+    #[serde(default)]
+    quarantine_required: bool,
+    #[serde(default)]
+    homonym_distinct_count: Option<usize>,
     forks_grouped: Vec<ForkOrigin>,
 }
 
@@ -66,6 +111,8 @@ pub struct LoadedSnapshot {
     pub ok: bool,
     pub checksum_verified: bool,
     pub source_dir: String,
+    pub delivery_source: String, // "cache_local" | "bundled_fallback" | "direct"
+    pub fallback_reason: Option<String>,
     pub load_ms: u128,
     pub manifest: SnapshotManifest,
     pub items: Vec<CatalogItem>,
@@ -140,29 +187,44 @@ pub fn load_snapshot_from_dir(
             r.external_audit_status.as_deref(),
             &r.collected_at,
         );
+        let quarantine_required = r.quarantine_required || !r.risk_flags.is_empty();
 
         items.push(CatalogItem {
             id: r.id,
+            item_type: r.item_type.or_else(|| Some("skill".to_string())),
             tab: r.tab,
             data_origin: r.data_origin,
             name: r.name,
             creator: r.creator,
+            repo: r.repo,
             repo_url: r.repo_url,
+            path: r.path.or(r.skill_path),
             short_desc_pt: r.short_desc_pt,
             short_desc_en: r.short_desc_en,
+            license: r.license,
             category: r.category,
+            domain_category: r.domain_category,
+            subcategories: r.subcategories,
+            tags: r.tags,
+            classification_confidence: r.classification_confidence,
             relation,
             relation_target,
             relation_reason_pt,
             relation_reason_en,
             cli_compat: r.cli_compat,
             github_stars: r.github_stars,
+            github_forks: r.github_forks,
             github_contributors: r.github_contributors,
+            pushed_at: r.pushed_at,
             recent_activity_days: r.recent_activity_days,
+            branch: r.branch,
+            commit_sha: r.commit_sha,
             external_audit_status: r.external_audit_status,
             collected_at: r.collected_at,
             prerequisites: r.prerequisites,
             risk_flags: r.risk_flags,
+            quarantine_required,
+            homonym_distinct_count: r.homonym_distinct_count,
             forks_grouped: r.forks_grouped,
             safe_guide_pt: None,
             safe_guide_en: None,
@@ -172,8 +234,8 @@ pub fn load_snapshot_from_dir(
 
     // Rebaixamento padrao para itens com alerta de risco, sem remocao silenciosa (D7)
     items.sort_by(|a, b| {
-        let a_risk = !a.risk_flags.is_empty();
-        let b_risk = !b.risk_flags.is_empty();
+        let a_risk = a.quarantine_required || !a.risk_flags.is_empty();
+        let b_risk = b.quarantine_required || !b.risk_flags.is_empty();
         a_risk.cmp(&b_risk).then_with(|| {
             b.score
                 .composite
@@ -187,10 +249,43 @@ pub fn load_snapshot_from_dir(
         ok: true,
         checksum_verified: true,
         source_dir: snapshot_dir.to_string_lossy().to_string(),
+        delivery_source: "direct".to_string(),
+        fallback_reason: None,
         load_ms: start.elapsed().as_millis(),
         manifest,
         items,
     })
+}
+
+/// Estrategia hibrida de entrega: prioriza cache local validado (asset baixado/atualizado)
+/// e cai com seguranca para o snapshot embutido valido quando offline ou se o cache estiver corrompido.
+pub fn load_snapshot_with_fallback(
+    cache_dir: &Path,
+    bundled_dir: &Path,
+    local_inventory: &[SkillEntry],
+) -> Result<LoadedSnapshot, String> {
+    if cache_dir.join("manifest.json").is_file() {
+        match load_snapshot_from_dir(cache_dir, local_inventory) {
+            Ok(mut loaded) => {
+                loaded.delivery_source = "cache_local".to_string();
+                return Ok(loaded);
+            }
+            Err(cache_err) => {
+                if bundled_dir.join("manifest.json").is_file() {
+                    let mut fb = load_snapshot_from_dir(bundled_dir, local_inventory)?;
+                    fb.delivery_source = "bundled_fallback".to_string();
+                    fb.fallback_reason = Some(format!("Cache local rejeitado: {cache_err}"));
+                    return Ok(fb);
+                }
+                return Err(cache_err);
+            }
+        }
+    }
+
+    let mut fb = load_snapshot_from_dir(bundled_dir, local_inventory)?;
+    fb.delivery_source = "bundled_fallback".to_string();
+    fb.fallback_reason = Some("Cache local ainda nao baixado; usando snapshot embutido.".to_string());
+    Ok(fb)
 }
 
 pub fn search_snapshot_items(items: &[CatalogItem], query: &str, tab: Option<&str>) -> Vec<CatalogItem> {
@@ -210,6 +305,12 @@ pub fn search_snapshot_items(items: &[CatalogItem], query: &str, tab: Option<&st
                 || it.creator.to_lowercase().contains(&q)
                 || it.short_desc_pt.to_lowercase().contains(&q)
                 || it.short_desc_en.to_lowercase().contains(&q)
+                || it.repo.as_deref().unwrap_or("").to_lowercase().contains(&q)
+                || it.license.as_deref().unwrap_or("").to_lowercase().contains(&q)
+                || it.domain_category.as_deref().unwrap_or("").to_lowercase().contains(&q)
+                || it.item_type.as_deref().unwrap_or("").to_lowercase().contains(&q)
+                || it.subcategories.iter().any(|s| s.to_lowercase().contains(&q))
+                || it.tags.iter().any(|t| t.to_lowercase().contains(&q))
         })
         .cloned()
         .collect()
@@ -226,23 +327,39 @@ mod tests {
     fn write_fixture_snapshot(dir: &Path, corrupt_sha: bool) {
         let cat_path = dir.join("catalog.jsonl.gz");
         let entry1 = serde_json::json!({
-            "id": "snap-1", "tab": "skills", "data_origin": "real_github_verified",
-            "name": "domain-modeling", "creator": "mattpocock", "repo_url": "https://github.com/mattpocock/skills",
+            "id": "snap-1", "item_type": "skill", "tab": "skills", "data_origin": "real_github_verified",
+            "name": "domain-modeling", "creator": "mattpocock",
+            "repo": "mattpocock/skills", "repo_url": "https://github.com/mattpocock/skills",
+            "path": "domain-modeling/SKILL.md", "license": "MIT",
             "short_desc_pt": "Modelagem de dominio", "short_desc_en": "Domain modeling",
-            "category": "be3", "cli_compat": ["claude", "agy", "codex"],
-            "github_stars": 359381, "github_contributors": null, "recent_activity_days": 5,
+            "category": "be3", "domain_category": "backend-data",
+            "subcategories": ["architecture"], "tags": ["ddd", "glossary"],
+            "classification_confidence": 0.85,
+            "cli_compat": ["claude", "agy", "codex"],
+            "github_stars": 359381, "github_forks": 420, "github_contributors": 12,
+            "pushed_at": "2026-12-28T00:00:00Z", "recent_activity_days": 5,
+            "branch": "main", "commit_sha": "abc1234",
             "external_audit_status": null, "collected_at": "2026-12-29",
-            "prerequisites": [], "risk_flags": [],
+            "prerequisites": [], "risk_flags": [], "quarantine_required": false,
+            "homonym_distinct_count": 2,
             "forks_grouped": [{"repo": "mattpocock/skills", "is_canonical": true, "basis": "primary"}]
         });
         let entry2 = serde_json::json!({
-            "id": "snap-2", "tab": "skills", "data_origin": "real_github_verified",
-            "name": "risky-shell-helper", "creator": "other", "repo_url": "https://github.com/other/risky",
+            "id": "snap-2", "item_type": "skill", "tab": "skills", "data_origin": "real_github_verified",
+            "name": "risky-shell-helper", "creator": "other",
+            "repo": "other/risky", "repo_url": "https://github.com/other/risky",
+            "path": "SKILL.md", "license": null,
             "short_desc_pt": "Helper com curl", "short_desc_en": "Helper with curl",
-            "category": "sec4", "cli_compat": ["claude"],
-            "github_stars": 999999, "github_contributors": null, "recent_activity_days": 1,
+            "category": "sec4", "domain_category": "security-ops",
+            "subcategories": ["devops-ci"], "tags": ["shell"],
+            "classification_confidence": 0.60,
+            "cli_compat": ["claude"],
+            "github_stars": 999999, "github_forks": 10, "github_contributors": null,
+            "pushed_at": "2026-12-28T00:00:00Z", "recent_activity_days": 1,
+            "branch": "main", "commit_sha": "def5678",
             "external_audit_status": null, "collected_at": "2026-12-29",
-            "prerequisites": [], "risk_flags": ["Padrao sensivel: curl"],
+            "prerequisites": [], "risk_flags": ["Padrao sensivel: curl"], "quarantine_required": true,
+            "homonym_distinct_count": 1,
             "forks_grouped": []
         });
         let f = fs::File::create(&cat_path).unwrap();
@@ -257,14 +374,17 @@ mod tests {
             sha256_file_hex(&cat_path).unwrap()
         };
         let manifest = serde_json::json!({
-            "schema_version": "1.0", "method_version": "skillupe-crawler-v1.0.0", "mode": "demo",
+            "schema_version": "2.0", "method_version": "skillupe-crawler-v2.0.0", "mode": "controlled",
             "generated_at_utc": "2026-12-29T12:00:00Z",
+            "interrupted_by_rate_limit": false,
+            "discovery_layers": {"seed": 2, "search_repositories": 10},
             "inclusion_criteria": ["SKILL.md valido"],
-            "counts": {"repositories_scanned": 2, "skills_indexed": 2, "risk_flagged": 1},
+            "counts": {"repositories_scanned": 2, "skills_indexed": 2, "risk_flagged": 1, "homonym_distinct_groups": 1},
             "exclusion_counts_by_category": {"no_valid_frontmatter": 1, "empty_or_template": 0},
             "grouped_exact_forks_count": 1,
             "known_gaps": ["arquivos >= 384 KB"],
             "qa_sampling_fp_fn": {"sample_size": 2, "measured_false_positives": 0, "measured_false_negatives_note": "ok"},
+            "delivery_strategy": {"mode": "hybrid_bundled_plus_release_asset", "offline_fallback": true, "checksum_required": "SHA-256"},
             "catalog_file": "catalog.jsonl.gz",
             "sha256": sha
         });
@@ -281,11 +401,18 @@ mod tests {
         assert_eq!(loaded.items.len(), 2);
         // Item com alerta de risco fica visivel, mas rebaixado por padrao abaixo do limpo
         assert_eq!(loaded.items[0].name, "domain-modeling");
+        assert_eq!(loaded.items[0].license.as_deref(), Some("MIT"));
+        assert_eq!(loaded.items[0].domain_category.as_deref(), Some("backend-data"));
+        assert_eq!(loaded.items[0].tags, vec!["ddd", "glossary"]);
         assert_eq!(loaded.items[1].name, "risky-shell-helper");
+        assert!(loaded.items[1].quarantine_required);
         assert_eq!(loaded.manifest.exclusion_counts_by_category.get("no_valid_frontmatter"), Some(&1));
 
-        let found = search_snapshot_items(&loaded.items, "domain", Some("skills"));
-        assert_eq!(found.len(), 1);
+        // Busca por nome, tag, subcategoria e licenca
+        assert_eq!(search_snapshot_items(&loaded.items, "domain", Some("skills")).len(), 1);
+        assert_eq!(search_snapshot_items(&loaded.items, "glossary", Some("skills")).len(), 1);
+        assert_eq!(search_snapshot_items(&loaded.items, "architecture", None).len(), 1);
+        assert_eq!(search_snapshot_items(&loaded.items, "MIT", None).len(), 1);
     }
 
     #[test]
@@ -295,5 +422,20 @@ mod tests {
         let res = load_snapshot_from_dir(tmp.path(), &[]);
         assert!(res.is_err());
         assert!(res.unwrap_err().contains("Checksum SHA-256 invalido"));
+    }
+
+    #[test]
+    fn test_snapshot_offline_fallback_when_cache_corrupted() {
+        let cache = TempDir::new().unwrap();
+        let bundled = TempDir::new().unwrap();
+        write_fixture_snapshot(cache.path(), true);
+        write_fixture_snapshot(bundled.path(), false);
+
+        let loaded = load_snapshot_with_fallback(cache.path(), bundled.path(), &[]).unwrap();
+        assert!(loaded.ok);
+        assert!(loaded.checksum_verified);
+        assert_eq!(loaded.delivery_source, "bundled_fallback");
+        assert!(loaded.fallback_reason.unwrap_or_default().contains("Checksum SHA-256 invalido"));
+        assert_eq!(loaded.items.len(), 2);
     }
 }
