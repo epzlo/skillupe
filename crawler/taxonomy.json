@@ -62,7 +62,7 @@
       "builder_column": "be3",
       "subcategories": {
         "apis-services": ["backend", "back-end", "rest-api", "restful", "graphql", "grpc", "trpc", "websocket", "webhook", "webhooks", "openapi", "swagger", "endpoint", "microservice", "microservices", "server", "express", "fastify", "nestjs", "fastapi", "django", "flask", "spring-boot", "laravel", "rails", "gin", "axum", "actix"],
-        "architecture-domain": ["domain-modeling", "domain-driven", "ddd", "clean-architecture", "hexagonal", "cqrs", "event-driven", "queue", "kafka", "rabbitmq", "celery", "worker", "sdk", "cli-tool", "rust", "golang", "nodejs", "elixir", "csharp", "dotnet", "java", "kotlin-backend"]
+        "architecture-domain": ["domain-modeling", "domain-driven", "ddd", "clean-architecture", "hexagonal", "cqrs", "event-driven", "queue", "kafka", "rabbitmq", "celery", "worker", "sdk", "rust", "golang", "nodejs", "elixir", "csharp", "dotnet", "java", "kotlin-backend"]
       }
     },
     "database": {
@@ -97,7 +97,7 @@
       "label_en": "DevOps & Cloud",
       "builder_column": "sec4",
       "subcategories": {
-        "containers-k8s": ["docker", "dockerfile", "podman", "kubernetes", "k8s", "helm", "container", "containers", "compose", "systemd", "linux", "bash", "shell-script", "nginx", "caddy", "traefik", "ansible", "vagrant"],
+        "containers-k8s": ["docker", "dockerfile", "podman", "kubernetes", "k8s", "helm", "helm-chart", "helm-charts", "container", "containers", "compose", "systemd", "linux", "bash", "shell-script", "nginx", "caddy", "traefik", "ansible", "vagrant"],
         "cloud-cicd-git": ["devops", "ci/cd", "cicd", "github-actions", "gitlab-ci", "jenkins", "terraform", "opentofu", "pulumi", "aws", "azure", "gcp", "cloudflare", "vercel", "netlify", "fly.io", "prometheus", "grafana", "observability", "opentelemetry", "git", "worktree", "release-management", "packaging", "appimage", "flatpak", "homebrew"]
       }
     },

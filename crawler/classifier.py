@@ -157,10 +157,13 @@ def classify_catalog_item(
     fm = frontmatter or {}
     # Prepara campos normalizados sem acentos
     norm_name = _strip_accents((name or "").lower())
-    # Remove segmentos genericos do caminho
+    # Remove segmentos genericos do caminho (inclui cli-tool/ e pastas de monorepo)
     path_parts = [
         seg for seg in re.split(r"[/\\]", (path or "").lower())
-        if seg and seg not in ("skill.md", "plugin.json", ".claude-plugin", "skills", "plugins", "src", "components")
+        if seg and seg not in (
+            "skill.md", "plugin.json", ".claude-plugin", "skills", "plugins",
+            "src", "components", "cli-tool", "cli-tools", "templates", "packages", "apps", "tools"
+        )
     ]
     norm_path = _strip_accents(" ".join(path_parts))
     fm_tags_list = fm.get("tags") if isinstance(fm.get("tags"), list) else []
@@ -207,6 +210,11 @@ def classify_catalog_item(
                     if not ftext:
                         continue
                     if rx.search(ftext):
+                        # Chart de Helm/Kubernetes nao pode casar com chart/charts de data-analytics
+                        if cat_id == "data-analytics" and kw in ("chart", "charts"):
+                            cleaned_helm = re.sub(r"\bhelm[\s\-_]+charts?\b", " ", ftext)
+                            if not rx.search(cleaned_helm):
+                                continue
                         # Limita contribuicao de topics para nao sobrepor evidencia especifica da skill
                         pts = fweight
                         sub_pts += pts

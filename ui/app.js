@@ -310,6 +310,15 @@
     githubTokenMemoryOnly: "",
     catalogSort: "score",
     catalogDetailId: null,
+    catalogPage: 1,
+    filtersOpen: false,
+    fType: "all",
+    fCategory: "all",
+    fSubcategory: "all",
+    fTag: "",
+    fCli: "all",
+    fRisk: "all",
+    fConfidence: "all",
     queue: { items: [], sandbox_dir: "~/.cache/skillupe/queue-sandbox" },
     queueDetailId: null,
     queueBatchConfirmOpen: false,
@@ -993,6 +1002,75 @@
     return t.origExample;
   }
 
+  const DOMAIN_LABELS = {
+    "websites-seo": { pt: "Sites e SEO", en: "Websites & SEO" },
+    "frontend": { pt: "Front-end", en: "Front-end" },
+    "design-ui": { pt: "Design e UI/UX", en: "Design & UI/UX" },
+    "backend-api": { pt: "Back-end e APIs", en: "Back-end & APIs" },
+    "database": { pt: "Banco de Dados", en: "Database" },
+    "security": { pt: "Segurança", en: "Security" },
+    "testing-qa": { pt: "Testes e QA", en: "Testing & QA" },
+    "devops-cloud": { pt: "DevOps e Cloud", en: "DevOps & Cloud" },
+    "data-analytics": { pt: "Dados e Analytics", en: "Data & Analytics" },
+    "ai-ml": { pt: "IA e ML", en: "AI & ML" },
+    "documentation": { pt: "Documentação", en: "Documentation" },
+    "mobile": { pt: "Mobile", en: "Mobile" },
+    "science-research": { pt: "Ciência e Pesquisa", en: "Science & Research" },
+    "productivity-business": { pt: "Produtividade", en: "Productivity" },
+    "uncategorized": { pt: "Não categorizado", en: "Uncategorized" }
+  };
+
+  function domainLabel(dom) {
+    const k = dom || "uncategorized";
+    const rec = DOMAIN_LABELS[k];
+    if (rec) return pt() ? rec.pt : rec.en;
+    return k;
+  }
+
+  function filterCatalogItems(catList, q) {
+    const tagQ = (state.fTag || "").trim().toLowerCase();
+    return catList.filter(function (it) {
+      if (state.view !== "home" && it.tab !== state.view) return false;
+      if (state.fType !== "all") {
+        const itType = it.item_type || (it.tab === "plugins" ? "plugin" : it.tab === "mods" ? "mod" : it.tab === "connectors" ? "connector" : "skill");
+        if (itType !== state.fType) return false;
+      }
+      const dom = it.domain_category || "uncategorized";
+      if (state.fCategory !== "all" && dom !== state.fCategory) return false;
+      if (state.fSubcategory !== "all") {
+        const subs = it.subcategories || [];
+        if (subs.indexOf(state.fSubcategory) === -1) return false;
+      }
+      if (state.fCli !== "all") {
+        const clis = it.cli_compat || [];
+        if (clis.indexOf(state.fCli) === -1) return false;
+      }
+      const hasRisk = Boolean(it.quarantine_required || (it.risk_flags && it.risk_flags.length));
+      if (state.fRisk === "clean" && hasRisk) return false;
+      if (state.fRisk === "quarantine" && !hasRisk) return false;
+      if (state.fConfidence !== "all") {
+        const conf = it.classification_confidence === null || it.classification_confidence === undefined ? -1 : Number(it.classification_confidence);
+        if (state.fConfidence === "high" && conf < 0.80) return false;
+        if (state.fConfidence === "medium" && (conf < 0.60 || conf >= 0.80)) return false;
+        if (state.fConfidence === "low" && (conf <= 0 || conf >= 0.60)) return false;
+        if (state.fConfidence === "uncat" && dom !== "uncategorized") return false;
+      }
+      if (tagQ) {
+        const tagsStr = (it.tags || []).join(" ").toLowerCase();
+        if (tagsStr.indexOf(tagQ) === -1) return false;
+      }
+      if (q) {
+        const hay = (it.name + " " + (it.short_desc_pt || "") + " " + (it.short_desc_en || "") + " " + (it.creator || "") + " " + (it.repo || "") + " " + dom + " " + (it.tags || []).join(" ") + " " + (it.subcategories || []).join(" ")).toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+  }
+
+  function hasActiveFilters() {
+    return state.fType !== "all" || state.fCategory !== "all" || state.fSubcategory !== "all" || Boolean(state.fTag.trim()) || state.fCli !== "all" || state.fRisk !== "all" || state.fConfidence !== "all";
+  }
+
   function relationBadge(it) {
     const t = d();
     if (it.risk_flags && it.risk_flags.length) return { cls: "tag-quar", lbl: t.updStQuar, icon: "quarantine" };
@@ -1239,17 +1317,32 @@
             '<div><button type="button" class="btn" id="btnCatBack">← ' + escHtml(pt() ? "Voltar" : "Back") + '</button></div>' +
             '<div class="row-wrap">' +
               '<h1 class="page-h1">' + escHtml(it.name) + '</h1>' +
+              '<span class="cat-chip' + ((it.domain_category || "uncategorized") === "uncategorized" ? ' is-uncat' : '') + '">' + escHtml(domainLabel(it.domain_category)) + '</span>' +
               '<span class="' + rel.cls + '">' + uiIcon(rel.icon, 14) + ' ' + escHtml(rel.lbl) + '</span>' +
               (it.data_origin === "real_github_verified" ? '<span class="tag-ok">' + uiIcon("verified", 14) + ' ' + escHtml(originTagLabel(it.data_origin)) + '</span>' : '<span class="tag-neutral">' + escHtml(originTagLabel(it.data_origin)) + '</span>') +
             '</div>' +
             '<p class="muted-note" style="margin:0;">' + escHtml(pt() ? it.short_desc_pt : it.short_desc_en) + '</p>' +
             '<div class="detail-box">' +
+              '<strong>' + escHtml(pt() ? "Classificação auditável" : "Auditable classification") + '</strong>' +
               '<div class="row-wrap">' +
-                '<span class="meta-inline">' + uiIcon("origin", 15) + ' <strong class="mono">' + escHtml(it.creator) + '</strong></span>' +
+                '<span class="cat-chip' + ((it.domain_category || "uncategorized") === "uncategorized" ? ' is-uncat' : '') + '">' + escHtml((pt() ? "Principal: " : "Primary: ") + domainLabel(it.domain_category)) + '</span>' +
+                (it.secondary_categories && it.secondary_categories.length ? it.secondary_categories.map(function (sc2) { return '<span class="tag-neutral">' + escHtml((pt() ? "Secundária: " : "Secondary: ") + domainLabel(sc2)) + '</span>'; }).join("") : '') +
+                '<span class="tag-neutral mono">' + escHtml((pt() ? "Confiança: " : "Confidence: ") + (it.classification_confidence !== null && it.classification_confidence !== undefined ? Math.round(it.classification_confidence * 100) + "%" : "0%")) + '</span>' +
+                (it.classification_source ? '<span class="tag-neutral mono">' + escHtml(it.classification_source) + '</span>' : '') +
+              '</div>' +
+              (it.subcategories && it.subcategories.length ? '<div class="row-wrap"><span class="muted-note">' + escHtml(pt() ? "Subcategorias:" : "Subcategories:") + '</span>' + it.subcategories.map(function (sb) { return '<span class="tag-neutral mono">' + escHtml(sb) + '</span>'; }).join("") + '</div>' : '') +
+              (it.tags && it.tags.length ? '<div class="row-wrap"><span class="muted-note">Tags:</span>' + it.tags.map(function (tg) { return '<span class="tag-neutral mono">#' + escHtml(tg) + '</span>'; }).join("") + '</div>' : '') +
+              (it.classification_evidence && it.classification_evidence.length ? '<div class="evidence-list">' + it.classification_evidence.map(function (ev) { return '<span class="tag-neutral mono">' + escHtml(ev) + '</span>'; }).join("") + '</div>' : '') +
+            '</div>' +
+            '<div class="detail-box">' +
+              '<div class="row-wrap">' +
+                '<span class="meta-inline">' + uiIcon("origin", 15) + ' <strong class="mono">' + escHtml(it.repo || it.creator) + '</strong></span>' +
+                (it.license ? '<span class="tag-neutral mono">' + escHtml(it.license) + '</span>' : '') +
                 '<a class="origin-link" href="' + escHtml(it.repo_url) + '" target="_blank" rel="noopener noreferrer">' + escHtml(it.repo_url) + '</a>' +
               '</div>' +
               '<div class="row-wrap">' + it.cli_compat.map(function (c) { return '<span class="cli-chip">' + escHtml(cliNames[c] || c) + '</span>'; }).join("") + '</div>' +
             '</div>' +
+            (it.prerequisites && it.prerequisites.length ? '<div class="detail-box"><strong>' + escHtml(pt() ? "Pré-requisitos" : "Prerequisites") + '</strong>' + it.prerequisites.map(function (pr) { return '<span>• ' + escHtml(pr) + '</span>'; }).join("") + '</div>' : '') +
             (it.risk_flags && it.risk_flags.length ? '<div class="detail-box"><div class="row-wrap"><img src="assets/branding/skillupe-penguin-04.png" alt="" aria-hidden="true" width="32" height="32" class="mascot-inline" /><strong style="display:inline-flex;align-items:center;gap:6px;">' + uiIcon("quarantine", 16) + ' ' + escHtml(pt() ? "Alertas de risco" : "Risk alerts") + '</strong></div>' + it.risk_flags.map(function (r) { return '<span>• ' + escHtml(r) + '</span>'; }).join("") + '</div>' : '') +
             (it.safe_guide_pt ? '<div class="detail-box"><strong style="display:inline-flex;align-items:center;gap:6px;">' + uiIcon("mod", 16) + ' ' + escHtml(pt() ? "Guia seguro (sem patch automático)" : "Safe guide (no auto-patching)") + '</strong><span>' + escHtml(pt() ? it.safe_guide_pt : it.safe_guide_en) + '</span></div>' : '') +
             '<div class="score-hero">' +
@@ -1257,7 +1350,7 @@
               '<div style="flex:1;min-width:200px;display:flex;flex-direction:column;gap:4px;">' +
                 '<strong style="display:inline-flex;align-items:center;gap:6px;">' + uiIcon("score", 16) + ' ' + escHtml(pt() ? "Score composto auditável" : "Auditable composite score") + '</strong>' +
                 '<span class="muted-note">' + escHtml(sc.composite !== null ? (fmtNum(sc.composite) + "/100 · " + (pt() ? "dado ausente nunca conta como zero" : "missing data is never zero")) : (pt() ? "Sem score (dados ausentes)" : "No score (missing data)")) + '</span>' +
-                '<span class="muted-note" style="font-size:12px;">' + escHtml(pt() ? it.relation_reason_pt : it.relation_reason_en) + '</span>' +
+                '<span class="muted-note" style="font-size:12px;">' + escHtml((pt() ? it.relation_reason_pt : it.relation_reason_en) || (pt() ? "Soma nova capacidade verificada do catálogo." : "Adds verified capability from the catalog.")) + '</span>' +
               '</div>' +
             '</div>' +
             '<div class="metric-grid">' + metricCards.map(function (mc) {
@@ -1297,22 +1390,45 @@
         }
       }
 
-      let list = catList.filter(function (it) {
-        if (state.view !== "home" && it.tab !== state.view) return false;
-        if (q && (it.name + " " + it.short_desc_pt + " " + it.short_desc_en + " " + it.creator).toLowerCase().indexOf(q) === -1) return false;
-        return true;
-      }).slice();
-      if (state.catalogSort === "stars") list.sort(function (a, b) { return (b.github_stars || -1) - (a.github_stars || -1); });
-      else if (state.catalogSort === "name") list.sort(function (a, b) { return a.name.localeCompare(b.name); });
-      else list.sort(function (a, b) { return ((b.score && b.score.composite) || -1) - ((a.score && a.score.composite) || -1); });
+      const filtered = filterCatalogItems(catList, q);
+      if (state.catalogSort === "stars") filtered.sort(function (a, b) { return (b.github_stars || -1) - (a.github_stars || -1); });
+      else if (state.catalogSort === "recent") filtered.sort(function (a, b) { return (a.recent_activity_days !== null && a.recent_activity_days !== undefined ? a.recent_activity_days : 999999) - (b.recent_activity_days !== null && b.recent_activity_days !== undefined ? b.recent_activity_days : 999999); });
+      else if (state.catalogSort === "name") filtered.sort(function (a, b) { return a.name.localeCompare(b.name); });
+      else filtered.sort(function (a, b) {
+        const ar = Boolean(a.quarantine_required || (a.risk_flags && a.risk_flags.length));
+        const br = Boolean(b.quarantine_required || (b.risk_flags && b.risk_flags.length));
+        if (ar !== br) return ar ? 1 : -1;
+        return ((b.score && b.score.composite) || -1) - ((a.score && a.score.composite) || -1);
+      });
+
+      const PAGE_SIZE = 48;
+      const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+      if (state.catalogPage > totalPages) state.catalogPage = totalPages;
+      if (state.catalogPage < 1) state.catalogPage = 1;
+      const startIdx = (state.catalogPage - 1) * PAGE_SIZE;
+      const pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+
+      // Subcategorias disponiveis para a categoria atual
+      const subSet = new Set();
+      catList.forEach(function (it) {
+        if (state.fCategory === "all" || (it.domain_category || "uncategorized") === state.fCategory) {
+          (it.subcategories || []).forEach(function (s) { subSet.add(s); });
+        }
+      });
+      const subList = Array.from(subSet).sort();
 
       const tabTitle = state.view === "home" ? t.expLeadTitle : ({ skills: t.navSkills, plugins: t.navPlugins, mods: t.navMods, connectors: t.navConnectors }[state.view] || state.view);
       const snap = state.snapshotMeta;
+      const srcLbl = snap && snap.delivery_source === "cache_local"
+        ? (pt() ? "Cache local" : "Local cache")
+        : (pt() ? "Embutido offline" : "Bundled offline");
       const snapBar = snap
         ? '<div class="snap-strip">' +
             '<span class="tag-ok">' + uiIcon("verified", 14) + ' Snapshot SHA-256 OK</span>' +
+            '<span class="tag-neutral">' + escHtml(srcLbl) + '</span>' +
             '<span class="mono muted-note">' + escHtml(snap.manifest.generated_at_utc) + '</span>' +
-            '<span class="tag-neutral">' + escHtml(snap.manifest.counts.skills_indexed + ' skills · ' + snap.manifest.counts.repositories_scanned + ' repos') + '</span>' +
+            '<span class="tag-neutral">' + escHtml(fmtNum(snap.manifest.counts.skills_indexed) + ' skills · ' + fmtNum(snap.manifest.counts.repositories_scanned) + ' repos') + '</span>' +
+            (snap.fallback_reason ? '<span class="tag-wait">' + escHtml(snap.fallback_reason) + '</span>' : '') +
             '<details class="roots-details" style="margin:0;"><summary style="min-height:28px;">' + escHtml(pt() ? 'Cobertura, exclusões e lacunas' : 'Coverage, exclusions & gaps') + '</summary>' +
               '<p style="margin:4px 0;"><strong>Method:</strong> <span class="mono">' + escHtml(snap.manifest.method_version + ' (' + snap.manifest.mode + ')') + '</span> · <strong>SHA-256:</strong> <span class="mono">' + escHtml(snap.manifest.sha256.slice(0, 16)) + '...</span></p>' +
               '<p style="margin:4px 0;"><strong>' + (pt() ? 'Lacunas conhecidas:' : 'Known gaps:') + '</strong> ' + escHtml(snap.manifest.known_gaps.join(" | ")) + '</p>' +
@@ -1320,37 +1436,97 @@
           '</div>'
         : '<div class="snap-strip"><span class="tag-neutral">' + escHtml(t.expNotice) + '</span></div>';
 
+      const catOpts = Object.keys(DOMAIN_LABELS).map(function (k) {
+        return '<option value="' + k + '">' + escHtml(domainLabel(k)) + '</option>';
+      }).join("");
+      const filterPanelHtml = state.filtersOpen
+        ? '<div class="filter-panel" id="catalogFilterPanel">' +
+            '<div class="filter-field"><label for="fltType">' + escHtml(pt() ? "Tipo" : "Type") + '</label><select id="fltType" class="cli-select"><option value="all">' + (pt() ? "Todos" : "All") + '</option><option value="skill">Skill</option><option value="plugin">Plugin</option><option value="mod">Mod</option><option value="connector">' + (pt() ? "Conector" : "Connector") + '</option></select></div>' +
+            '<div class="filter-field"><label for="fltCat">' + escHtml(pt() ? "Categoria" : "Category") + '</label><select id="fltCat" class="cli-select"><option value="all">' + (pt() ? "Todas" : "All") + '</option>' + catOpts + '</select></div>' +
+            '<div class="filter-field"><label for="fltSub">' + escHtml(pt() ? "Subcategoria" : "Subcategory") + '</label><select id="fltSub" class="cli-select"><option value="all">' + (pt() ? "Todas" : "All") + '</option>' + subList.map(function (s) { return '<option value="' + escHtml(s) + '">' + escHtml(s) + '</option>'; }).join("") + '</select></div>' +
+            '<div class="filter-field"><label for="fltTag">Tag</label><input id="fltTag" class="text-field mono" type="search" placeholder="ex: react, owasp..." value="' + escHtml(state.fTag) + '" /></div>' +
+            '<div class="filter-field"><label for="fltCli">CLI</label><select id="fltCli" class="cli-select"><option value="all">' + (pt() ? "Todos" : "All") + '</option><option value="claude">Claude Code</option><option value="agy">Antigravity</option><option value="codex">Codex</option><option value="generic">.agents/skills</option></select></div>' +
+            '<div class="filter-field"><label for="fltRisk">' + escHtml(pt() ? "Risco" : "Risk") + '</label><select id="fltRisk" class="cli-select"><option value="all">' + (pt() ? "Todos" : "All") + '</option><option value="clean">' + (pt() ? "Somente limpos" : "Clean only") + '</option><option value="quarantine">' + (pt() ? "Somente quarentena" : "Quarantine only") + '</option></select></div>' +
+            '<div class="filter-field"><label for="fltConf">' + escHtml(pt() ? "Confiança" : "Confidence") + '</label><select id="fltConf" class="cli-select"><option value="all">' + (pt() ? "Todas" : "All") + '</option><option value="high">' + (pt() ? "Alta (>=80%)" : "High (>=80%)") + '</option><option value="medium">' + (pt() ? "Média (60-79%)" : "Medium (60-79%)") + '</option><option value="low">' + (pt() ? "Baixa (<60%)" : "Low (<60%)") + '</option><option value="uncat">' + escHtml(domainLabel("uncategorized")) + '</option></select></div>' +
+          '</div>'
+        : '';
+
+      const pageBarHtml = filtered.length > PAGE_SIZE
+        ? '<div class="pagination-bar">' +
+            '<span class="muted-note">' + escHtml((pt() ? "Mostrando " : "Showing ") + fmtNum(startIdx + 1) + (pt() ? " a " : " to ") + fmtNum(Math.min(startIdx + PAGE_SIZE, filtered.length)) + (pt() ? " de " : " of ") + fmtNum(filtered.length)) + '</span>' +
+            '<div class="row-wrap">' +
+              '<button type="button" class="btn" id="btnCatPrev"' + (state.catalogPage <= 1 ? ' disabled' : '') + '>' + escHtml(pt() ? "← Anterior" : "← Previous") + '</button>' +
+              '<span class="tag-neutral mono">' + state.catalogPage + ' / ' + totalPages + '</span>' +
+              '<button type="button" class="btn" id="btnCatNext"' + (state.catalogPage >= totalPages ? ' disabled' : '') + '>' + escHtml(pt() ? "Próxima →" : "Next →") + '</button>' +
+            '</div>' +
+          '</div>'
+        : '';
+
       root.innerHTML = '<div class="space-between">' +
-          '<div class="row-wrap"><img src="assets/branding/skillupe-penguin-05.png" alt="" aria-hidden="true" width="32" height="32" class="mascot-inline" /><h1 class="page-h1">' + escHtml(tabTitle) + ' (' + list.length + ')</h1></div>' +
+          '<div class="row-wrap"><img src="assets/branding/skillupe-penguin-05.png" alt="" aria-hidden="true" width="32" height="32" class="mascot-inline" /><h1 class="page-h1">' + escHtml(tabTitle) + ' (' + fmtNum(filtered.length) + ')</h1></div>' +
           '<div class="row-wrap">' +
+            '<button type="button" class="btn" id="btnToggleFilters" aria-expanded="' + (state.filtersOpen ? 'true' : 'false') + '">' + escHtml((pt() ? "Filtros" : "Filters") + (hasActiveFilters() ? " ●" : "")) + '</button>' +
+            (hasActiveFilters() ? '<button type="button" class="btn" id="btnClearFilters">' + escHtml(pt() ? "Limpar filtros" : "Clear filters") + '</button>' : '') +
             '<label for="catSortSelect" class="sr-only">' + escHtml(t.expSortLbl) + '</label>' +
-            '<select id="catSortSelect" class="cli-select"><option value="score">' + escHtml(t.expSortScore) + '</option><option value="stars">' + escHtml(t.expSortStars) + '</option><option value="name">' + escHtml(t.expSortName) + '</option></select>' +
+            '<select id="catSortSelect" class="cli-select"><option value="score">' + escHtml(t.expSortScore) + '</option><option value="stars">' + escHtml(t.expSortStars) + '</option><option value="recent">' + escHtml(pt() ? "Atividade recente" : "Recent activity") + '</option><option value="name">' + escHtml(t.expSortName) + '</option></select>' +
           '</div>' +
         '</div>' +
         snapBar +
-        '<div class="card-grid">' + list.map(function (it) {
-          const rel = relationBadge(it);
-          const catIconMap = { fe1: "score", fe2: "audit", be3: "origin", sec4: "verified" };
-          const iconKind = it.tab === "plugins" ? "plugin" : (it.tab === "mods" ? "mod" : (it.tab === "connectors" ? "connector" : (catIconMap[it.category] || "pack")));
-          const rawDesc = pt() ? it.short_desc_pt : it.short_desc_en;
-          const shortDesc = rawDesc.length > 88 ? rawDesc.slice(0, 85).trim() + "..." : rawDesc;
-          return '<button type="button" class="catalog-card' + (it.risk_flags && it.risk_flags.length ? ' is-risk' : '') + ' js-open-cat" data-id="' + escHtml(it.id) + '">' +
-            '<div class="node-head" style="width:100%;align-items:center;">' +
-              '<span class="card-icon-lg" aria-hidden="true">' + uiIcon(iconKind, 22) + '</span>' +
-              '<div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:4px;">' +
-                '<strong class="mono" style="overflow-wrap:anywhere;">' + escHtml(it.name) + '</strong>' +
-                '<span class="' + rel.cls + '" style="align-self:flex-start;">' + uiIcon(rel.icon, 13) + ' ' + escHtml(rel.lbl) + '</span>' +
-              '</div>' +
-            '</div>' +
-            '<span style="font-size:12.5px;color:var(--text-primary);">' + escHtml(shortDesc) + '</span>' +
-            '<div class="row-wrap">' +
-              '<span class="meta-inline">' + (it.data_origin === "real_github_verified" ? uiIcon("verified", 13) : uiIcon("origin", 13)) + ' ' + escHtml(originTagLabel(it.data_origin)) + '</span>' +
-              (it.github_stars ? '<span class="meta-inline mono">' + uiIcon("star", 13) + ' ' + fmtNum(it.github_stars) + '</span>' : '') +
-            '</div>' +
-          '</button>';
-        }).join("") + '</div>';
+        filterPanelHtml +
+        (pageItems.length === 0
+          ? '<div class="detail-panel empty-state-box"><img src="assets/branding/skillupe-penguin-09.png" alt="" aria-hidden="true" width="64" height="64" class="mascot-inline" /><p class="muted-note" style="margin:0;">' + escHtml(pt() ? "Nenhum item corresponde à busca e aos filtros atuais." : "No items match the current search and filters.") + '</p></div>'
+          : '<div class="card-grid">' + pageItems.map(function (it) {
+              const rel = relationBadge(it);
+              const catIconMap = { fe1: "score", fe2: "audit", be3: "origin", sec4: "verified" };
+              const iconKind = it.tab === "plugins" ? "plugin" : (it.tab === "mods" ? "mod" : (it.tab === "connectors" ? "connector" : (catIconMap[it.category] || "pack")));
+              const rawDesc = pt() ? it.short_desc_pt : it.short_desc_en;
+              const shortDesc = rawDesc.length > 88 ? rawDesc.slice(0, 85).trim() + "..." : rawDesc;
+              const dom = it.domain_category || "uncategorized";
+              return '<button type="button" class="catalog-card' + (it.quarantine_required || (it.risk_flags && it.risk_flags.length) ? ' is-risk' : '') + ' js-open-cat" data-id="' + escHtml(it.id) + '">' +
+                '<div class="node-head" style="width:100%;align-items:center;">' +
+                  '<span class="card-icon-lg" aria-hidden="true">' + uiIcon(iconKind, 22) + '</span>' +
+                  '<div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:4px;">' +
+                    '<strong class="mono" style="overflow-wrap:anywhere;">' + escHtml(it.name) + '</strong>' +
+                    '<div class="row-wrap"><span class="cat-chip' + (dom === "uncategorized" ? ' is-uncat' : '') + '">' + escHtml(domainLabel(dom)) + '</span><span class="' + rel.cls + '">' + uiIcon(rel.icon, 13) + ' ' + escHtml(rel.lbl) + '</span></div>' +
+                  '</div>' +
+                '</div>' +
+                '<span style="font-size:12.5px;color:var(--text-primary);">' + escHtml(shortDesc) + '</span>' +
+                '<div class="row-wrap">' +
+                  '<span class="meta-inline">' + (it.data_origin === "real_github_verified" ? uiIcon("verified", 13) : uiIcon("origin", 13)) + ' ' + escHtml(originTagLabel(it.data_origin)) + '</span>' +
+                  (it.github_stars ? '<span class="meta-inline mono">' + uiIcon("star", 13) + ' ' + fmtNum(it.github_stars) + '</span>' : '') +
+                '</div>' +
+              '</button>';
+            }).join("") + '</div>') +
+        pageBarHtml;
+
       document.getElementById("catSortSelect").value = state.catalogSort;
-      document.getElementById("catSortSelect").onchange = function () { state.catalogSort = this.value; renderOtherView(); };
+      document.getElementById("catSortSelect").onchange = function () { state.catalogSort = this.value; state.catalogPage = 1; renderOtherView(); };
+      document.getElementById("btnToggleFilters").onclick = function () { state.filtersOpen = !state.filtersOpen; renderOtherView(); };
+      const clrBtn = document.getElementById("btnClearFilters");
+      if (clrBtn) clrBtn.onclick = function () {
+        state.fType = "all"; state.fCategory = "all"; state.fSubcategory = "all"; state.fTag = ""; state.fCli = "all"; state.fRisk = "all"; state.fConfidence = "all"; state.catalogPage = 1;
+        renderOtherView();
+      };
+      if (state.filtersOpen) {
+        const bindSel = function (id, key, resetSub) {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.value = state[key];
+          el.onchange = function () { state[key] = this.value; if (resetSub) state.fSubcategory = "all"; state.catalogPage = 1; renderOtherView(); };
+        };
+        bindSel("fltType", "fType", false);
+        bindSel("fltCat", "fCategory", true);
+        bindSel("fltSub", "fSubcategory", false);
+        bindSel("fltCli", "fCli", false);
+        bindSel("fltRisk", "fRisk", false);
+        bindSel("fltConf", "fConfidence", false);
+        const tagEl = document.getElementById("fltTag");
+        if (tagEl) tagEl.oninput = function () { state.fTag = this.value; state.catalogPage = 1; renderOtherView(); };
+      }
+      const prevBtn = document.getElementById("btnCatPrev");
+      if (prevBtn) prevBtn.onclick = function () { state.catalogPage = Math.max(1, state.catalogPage - 1); renderOtherView(); window.scrollTo(0, 0); };
+      const nextBtn = document.getElementById("btnCatNext");
+      if (nextBtn) nextBtn.onclick = function () { state.catalogPage = Math.min(totalPages, state.catalogPage + 1); renderOtherView(); window.scrollTo(0, 0); };
       document.querySelectorAll(".js-open-cat").forEach(function (b) {
         b.onclick = function () { state.catalogDetailId = b.getAttribute("data-id"); renderOtherView(); };
       });
@@ -1367,7 +1543,8 @@
           const currentLocal = state.inventory.entries.find(function (e) { return e.name.toLowerCase() === (it.relation_target || it.name).toLowerCase(); });
           root.innerHTML = '<div class="detail-panel">' +
             '<div><button type="button" class="btn" id="btnQBack">← ' + escHtml(pt() ? "Voltar à Fila" : "Back to Queue") + '</button></div>' +
-            '<div class="row-wrap"><h1 class="page-h1">' + escHtml(it.name) + '</h1><span class="' + rel.cls + '">' + escHtml(rel.lbl) + '</span>' + (it.installed_in_sandbox ? '<span class="tag-ok">Sandbox OK</span>' : '') + '</div>' +
+            '<div class="row-wrap"><h1 class="page-h1">' + escHtml(it.name) + '</h1><span class="cat-chip' + ((it.domain_category || "uncategorized") === "uncategorized" ? ' is-uncat' : '') + '">' + escHtml(domainLabel(it.domain_category)) + '</span><span class="' + rel.cls + '">' + escHtml(rel.lbl) + '</span>' + (it.installed_in_sandbox ? '<span class="tag-ok">Sandbox OK</span>' : '') + '</div>' +
+            '<div class="detail-box"><span class="meta-inline">' + uiIcon("origin", 14) + ' <strong class="mono">' + escHtml(it.repo || it.creator || "") + '</strong></span>' + (it.risk_flags && it.risk_flags.length ? it.risk_flags.map(function (rf) { return '<span class="tag-quar">• ' + escHtml(rf) + '</span>'; }).join("") : '') + '</div>' +
             '<div class="detail-box"><strong>' + escHtml(t.qCompareTitle) + '</strong><div class="compare-grid">' +
               '<div class="detail-box"><strong>' + escHtml(pt() ? "Instalado atual" : "Currently installed") + '</strong><span>' + escHtml(currentLocal ? currentLocal.name + " (" + currentLocal.source + ")" : (pt() ? "Não instalado" : "Not installed")) + '</span></div>' +
               '<div class="detail-box"><strong>' + escHtml(pt() ? "Na Fila (proposto)" : "Queued (proposed)") + '</strong><span>' + escHtml(it.name + " (" + it.creator + ")") + '</span><span class="muted-note">' + escHtml(pt() ? it.relation_reason_pt : it.relation_reason_en) + '</span></div>' +
@@ -1425,9 +1602,11 @@
         (qItems.length === 0 ? '<div class="detail-panel empty-state-box"><img src="assets/branding/skillupe-penguin-09.png" alt="" aria-hidden="true" width="64" height="64" class="mascot-inline" /><p class="muted-note" style="margin:0;">' + escHtml(t.qEmpty) + '</p></div>'
           : '<div class="card-grid">' + qItems.map(function (it) {
               const rel = relationBadge(it);
-              return '<button type="button" class="catalog-card js-open-q" data-id="' + escHtml(it.id) + '">' +
+              const dom = it.domain_category || "uncategorized";
+              return '<button type="button" class="catalog-card' + (it.quarantine_required || (it.risk_flags && it.risk_flags.length) ? ' is-risk' : '') + ' js-open-q" data-id="' + escHtml(it.id) + '">' +
                 '<div class="space-between"><strong class="mono">' + escHtml(it.name) + '</strong><span class="' + rel.cls + '">' + escHtml(rel.lbl) + '</span></div>' +
-                '<span class="muted-note">' + escHtml(pt() ? it.relation_reason_pt : it.relation_reason_en) + '</span>' +
+                '<div class="row-wrap"><span class="cat-chip' + (dom === "uncategorized" ? ' is-uncat' : '') + '">' + escHtml(domainLabel(dom)) + '</span><span class="muted-note mono">' + escHtml(it.repo || it.creator || "") + '</span></div>' +
+                '<span class="muted-note">' + escHtml((pt() ? it.relation_reason_pt : it.relation_reason_en) || (pt() ? "Item adicionado à fila para revisão segura." : "Item queued for safe review.")) + '</span>' +
                 (it.installed_in_sandbox ? '<span class="tag-ok" style="align-self:flex-start;">Sandbox OK</span>' : '') +
               '</button>';
             }).join("") + '</div>');
@@ -1615,7 +1794,16 @@
     closePopover();
     renderAll();
   };
-  document.getElementById("globalSearch").oninput = function () { state.query = this.value; renderAll(); };
+  let searchDebounce = null;
+  document.getElementById("globalSearch").oninput = function () {
+    const val = this.value;
+    clearTimeout(searchDebounce);
+    searchDebounce = setTimeout(function () {
+      state.query = val;
+      state.catalogPage = 1;
+      renderAll();
+    }, 100);
+  };
   document.getElementById("cliSelect").onchange = function () {
     state.cli = this.value;
     state.hookConsentChecked = false;

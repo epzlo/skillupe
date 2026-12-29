@@ -95,6 +95,30 @@ class TestClassifierV2(unittest.TestCase):
         self.assertEqual(res["classification_confidence"], 1.0)
         self.assertTrue(any("Override manual" in ev for ev in res["classification_evidence"]))
 
+    def test_cli_tool_path_segment_does_not_force_backend_api(self):
+        res_shodan = cl.classify_catalog_item(
+            name="shodan-reconnaissance",
+            description="Search for exposed devices on the internet using Shodan.",
+            path="cli-tool/components/skills/security/shodan-reconnaissance/SKILL.md",
+        )
+        self.assertEqual(res_shodan["domain_category"], "security")
+
+        res_feeds = cl.classify_catalog_item(
+            name="data-feeds",
+            description="Extract structured data from 40+ websites.",
+            path="cli-tool/components/skills/data/data-feeds/SKILL.md",
+        )
+        self.assertNotEqual(res_feeds["domain_category"], "backend-api")
+
+    def test_helm_chart_never_triggers_data_analytics(self):
+        res = cl.classify_catalog_item(
+            name="helm-chart-scaffolding",
+            description="Design, organize, and manage Helm charts for templating and packaging Kubernetes applications.",
+            path="plugins/kubernetes/skills/helm-chart-scaffolding/SKILL.md",
+        )
+        self.assertEqual(res["domain_category"], "devops-cloud")
+        self.assertNotIn("data-analytics", res["secondary_categories"])
+
 
 if __name__ == "__main__":
     unittest.main()
