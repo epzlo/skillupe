@@ -96,7 +96,10 @@ class TranslationCache:
                 self.data = {}
 
     def get(self, src_text: str) -> str | None:
-        return self.data.get(text_sha256(src_text))
+        val = self.data.get(text_sha256(src_text))
+        if val and "ZXQ" in val.upper():
+            return None
+        return val
 
     def put(self, src_text: str, translated: str) -> None:
         self.data[text_sha256(src_text)] = translated

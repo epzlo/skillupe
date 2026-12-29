@@ -58,6 +58,26 @@ fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
+fn sanitize_dir_segment(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let no_dots = cleaned.replace("..", "_");
+    let trimmed = no_dots.trim_matches(|c| c == '.' || c == '_');
+    if trimmed.is_empty() {
+        "unnamed-item".to_string()
+    } else {
+        trimmed.chars().take(80).collect()
+    }
+}
+
 fn queue_file(store_dir: &Path) -> PathBuf {
     store_dir.join("staging_queue.json")
 }
@@ -163,15 +183,16 @@ pub fn install_from_queue_sandbox(
         // Substituicao arquivando o antigo com rollback (sem exclusao silenciosa, D8)
         if it.relation == "replaces" {
             if let Some(target_name) = &it.relation_target {
-                let old_dir = inst_root.join(target_name);
+                let safe_target = sanitize_dir_segment(target_name);
+                let old_dir = inst_root.join(&safe_target);
                 if !old_dir.exists() {
                     let _ = fs::create_dir_all(&old_dir);
                     let _ = fs::write(
                         old_dir.join("SKILL.md"),
-                        format!("---\nname: {target_name}\n---\nVersao anterior no sandbox.\n"),
+                        format!("---\nname: {safe_target}\n---\nVersao anterior no sandbox.\n"),
                     );
                 }
-                let arch_dir = arch_root.join(format!("{target_name}-{ts}"));
+                let arch_dir = arch_root.join(format!("{safe_target}-{ts}"));
                 if fs::rename(&old_dir, &arch_dir).is_ok() {
                     let arch_str = arch_dir.to_string_lossy().to_string();
                     it.archived_previous_path = Some(arch_str.clone());
@@ -180,7 +201,8 @@ pub fn install_from_queue_sandbox(
             }
         }
 
-        let target_dir = inst_root.join(&it.name);
+        let safe_name = sanitize_dir_segment(&it.name);
+        let target_dir = inst_root.join(&safe_name);
         let _ = fs::create_dir_all(&target_dir);
         let skill_file = target_dir.join("SKILL.md");
         let body = format!(
@@ -217,9 +239,11 @@ pub fn rollback_replaced_item(store_dir: &Path, sandbox_dir: &Path, item_id: &st
 
     if let Some(it) = q.items.iter_mut().find(|x| x.id == item_id) {
         if let (Some(arch), Some(target_name)) = (it.archived_previous_path.clone(), it.relation_target.clone()) {
+            let safe_target = sanitize_dir_segment(&target_name);
+            let safe_name = sanitize_dir_segment(&it.name);
             let arch_path = PathBuf::from(&arch);
-            let old_target = inst_root.join(&target_name);
-            let new_installed = inst_root.join(&it.name);
+            let old_target = inst_root.join(&safe_target);
+            let new_installed = inst_root.join(&safe_name);
             if arch_path.is_dir() {
                 let _ = fs::remove_dir_all(&new_installed);
                 let _ = fs::remove_dir_all(&old_target);
@@ -296,5 +320,25 @@ mod tests {
         let rb = rollback_replaced_item(&store, &sb, &rep.id);
         assert!(rb.ok);
         assert!(sb.join("installed/revisao-design/SKILL.md").is_file());
+    }
+
+    #[test]
+    fn test_queue_blocks_path_traversal_in_item_name() {
+        let tmp = TempDir::new().unwrap();
+        let store = tmp.path().join("store");
+        let sb = tmp.path().join("sandbox");
+        let mut bad = build_stage4_catalog(&[])[0].clone();
+        bad.id = "evil-1".to_string();
+        bad.name = "../../escaped/pwn".to_string();
+        bad.relation = "adds".to_string();
+        bad.relation_target = None;
+
+        add_to_queue(&store, &sb, &bad);
+        let res = install_from_queue_sandbox(&store, &sb, &[bad.id.clone()], true);
+        assert!(res.ok);
+        assert_eq!(res.installed_paths.len(), 1);
+        let installed = PathBuf::from(&res.installed_paths[0]);
+        assert!(installed.starts_with(sb.join("installed")), "Path escapou do sandbox: {:?}", installed);
+        assert!(!tmp.path().join("escaped").exists());
     }
 }
