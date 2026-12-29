@@ -1,0 +1,37 @@
+# REFERENCIA FUTURA INATIVA (enquanto billing do GitHub Actions estiver bloqueado).
+# Caminho principal atual: scripts/update-snapshot-local.sh (coleta local reproduzivel).
+name: Skillupe Public Catalog Snapshot (Inactive Reference)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Modo do crawler (demo ou full)"
+        required: false
+        default: "full"
+
+permissions:
+  contents: read
+
+jobs:
+  build-snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run open GitHub catalog crawler (public data only)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 crawler/crawl_github.py --out dist-snapshot --mode "${{ inputs.mode || 'full' }}"
+      - name: Verify SHA256SUMS
+        run: |
+          cd dist-snapshot && sha256sum -c SHA256SUMS
+      - name: Upload auditable snapshot artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: skillupe-catalog-snapshot
+          path: dist-snapshot/

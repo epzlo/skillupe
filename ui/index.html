@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Skillupe: Montador de Pacotes e Inventário</title>
+  <link rel="icon" type="image/png" href="assets/branding/favicon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-layout" id="appLayout">
+    <aside class="sidebar" id="sidebar" aria-label="Categorias e navegação do Skillupe" data-i18n-aria="ariaSidebar">
+      <div class="brand-row">
+        <div class="brand-mark">
+          <img src="assets/branding/skillupe-penguin-08.png" alt="Skillupe" width="28" height="28" class="brand-logo-img" />
+          <span>Skillupe</span>
+        </div>
+        <span class="tag-neutral mono" id="badgeAppVer">v0.1.0</span>
+      </div>
+
+      <nav id="sideNav" aria-label="Menu lateral principal" data-i18n-aria="ariaSideNav">
+        <div class="nav-group">
+          <span class="nav-group-label" id="grpExplore">Explorar</span>
+          <button type="button" class="side-btn" data-view="home">
+            <span class="side-btn-left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z" stroke="currentColor" stroke-width="1.7"/></svg>
+              <span id="navHome">Destaques</span>
+            </span>
+            <span class="side-meta"><kbd class="side-kbd">Alt+2</kbd></span>
+          </button>
+          <button type="button" class="side-btn" data-view="skills">
+            <span class="side-btn-left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" stroke="currentColor" stroke-width="1.7"/><path d="M8 9h8M8 13h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              <span id="navSkills">Skills</span>
+            </span>
+          </button>
+          <button type="button" class="side-btn" data-view="plugins">
+            <span class="side-btn-left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2v6M8 8h8v5a4 4 0 0 1-8 0V8zM12 17v5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              <span id="navPlugins">Plugins</span>
+            </span>
+          </button>
+          <button type="button" class="side-btn" data-view="mods">
+            <span class="side-btn-left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.3 2.3-3-3 2.3-2.3z" stroke="currentColor" stroke-width="1.7"/></svg>
+              <span id="navMods">Mods</span>
+            </span>
+          </button>
+          <button type="button" class="side-btn" data-view="connectors">
+            <span class="side-btn-left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="6" cy="12" r="3" stroke="currentColor" stroke-width="1.7"/><circle cx="18" cy="12" r="3" stroke="currentColor" stroke-width="1.7"/><path d="M9 12h6" stroke="currentColor" stroke-width="1.7"/></svg>
+              <span id="navConnectors">Conectores</span>
+            </span>
+          </button>
+        </div>
+
+        <div class="nav-group nav-group-spaced">
+          <span class="nav-group-label" id="grpManage">Gestão</span>
+          <button type="button" class="side-btn" data-view="builder" aria-current="page">
+            <span class="side-btn-left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="14" y="4" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="8.5" y="14" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/></svg>
+              <span id="navBuilder">Montador de Pacotes</span>
+            </span>
+            <span class="side-meta"><kbd class="side-kbd">Alt+1</kbd></span>
+          </button>
+          <button type="button" class="side-btn" data-view="queue">
+            <span class="side-btn-left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              <span id="navQueue">Fila de Espera</span>
+            </span>
+            <span class="side-meta"><span class="side-count" id="cntQueue">0</span><kbd class="side-kbd">Alt+3</kbd></span>
+          </button>
+          <button type="button" class="side-btn" data-view="inventory">
+            <span class="side-btn-left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6h16v12H4zM4 10h16" stroke="currentColor" stroke-width="1.7"/></svg>
+              <span id="navInventory">Inventário e Quarentena</span>
+            </span>
+            <span class="side-meta"><span class="side-count" id="cntInv">0</span><kbd class="side-kbd">Alt+4</kbd></span>
+          </button>
+          <button type="button" class="side-btn" data-view="settings">
+            <span class="side-btn-left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="3.5" stroke="currentColor" stroke-width="1.7"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              <span id="navSettings">Configurações</span>
+            </span>
+            <span class="side-meta"><kbd class="side-kbd">Alt+5</kbd></span>
+          </button>
+        </div>
+      </nav>
+
+      <div class="side-footer">
+        <span class="mono side-runtime" id="runtimeBadge"></span>
+      </div>
+    </aside>
+
+    <div class="main-col">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="btn menu-toggle" id="btnMenuToggle" aria-expanded="false" aria-controls="sidebar">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <span id="lblMenu">Menu</span>
+          </button>
+          <button type="button" class="btn" id="btnCollapseSidebar" aria-pressed="false">Recolher sidebar</button>
+          <div class="search-shell">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="6.5" stroke="#B8B8B8" stroke-width="1.7"/><path d="M16 16l4.5 4.5" stroke="#B8B8B8" stroke-width="1.7" stroke-linecap="round"/></svg>
+            <label for="globalSearch" class="sr-only" id="lblSearch">Buscar no Skillupe</label>
+            <input type="search" id="globalSearch" class="search-input" />
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button type="button" class="btn-ok-pill" id="btnHealthPill"></button>
+          <label for="cliSelect" class="sr-only" id="lblCliSelect">CLI alvo</label>
+          <select id="cliSelect" class="cli-select">
+            <option value="claude">Claude Code</option>
+            <option value="agy">Antigravity</option>
+            <option value="codex">Codex</option>
+            <option value="generic">.agents/skills</option>
+          </select>
+          <button type="button" class="lang-btn" id="btnLangToggle">EN</button>
+        </div>
+      </header>
+
+      <main id="appMain">
+        <div id="builderRoot">
+          <section class="context-strip" aria-label="Contexto do pacote" data-i18n-aria="ariaContext">
+            <div class="space-between">
+              <div class="row-wrap">
+                <img src="assets/branding/skillupe-penguin-06.png" alt="" aria-hidden="true" width="32" height="32" class="mascot-inline" />
+                <h1 id="builderHeading" class="page-h1">Montador: Site completo</h1>
+                <span class="tag-pack" id="packCountBadge"></span>
+                <span class="tag-neutral" id="pausedSkillsHint" hidden></span>
+                <span class="tag-neutral" id="builderDataOriginBadge"></span>
+              </div>
+              <div class="row-wrap">
+                <button type="button" class="btn" id="btnGoalSiteAll" aria-pressed="true">Site completo</button>
+                <button type="button" class="btn" id="btnGoalFeOnly" aria-pressed="false">Apenas Front-end</button>
+                <button type="button" class="btn" id="btnToggleHookDrawer" aria-expanded="false">Hook</button>
+                <button type="button" class="btn" id="btnViewStd" aria-pressed="false">Visão Padrão</button>
+                <button type="button" class="btn" id="btnViewDiag" aria-pressed="true">Visão em Diagrama</button>
+                <button type="button" class="btn-brass" id="btnToggleManifest" aria-expanded="false">Manifesto Vivo</button>
+              </div>
+            </div>
+
+            <div class="hook-drawer" id="hookDrawer" hidden>
+              <div class="hook-drawer-info">
+                <strong id="hookTitle"></strong>
+                <p id="hookDesc" class="muted-note" style="margin:4px 0;"></p>
+                <div class="mono muted-note" id="hookConfigPath" style="font-size:12px;overflow-wrap:anywhere;"></div>
+                <div class="muted-note" id="hookPermsText" style="font-size:12px;"></div>
+                <label class="consent-row" id="hookConsentWrap" hidden>
+                  <input type="checkbox" id="chkHookConsent" />
+                  <span id="hookConsentLbl"></span>
+                </label>
+              </div>
+              <div class="row-wrap">
+                <button type="button" class="btn" id="btnHookInstall" hidden></button>
+                <button type="button" class="btn" id="btnHookRemove" hidden></button>
+                <button type="button" class="btn" id="btnHookCleanup"></button>
+              </div>
+            </div>
+          </section>
+
+          <div class="conflict-banner" id="conflictBanner" hidden>
+            <div id="conflictBannerText"></div>
+            <div class="row-wrap">
+              <button type="button" class="btn" id="btnConfKeep"></button>
+              <button type="button" class="btn" id="btnConfRemB"></button>
+              <button type="button" class="btn" id="btnConfSub"></button>
+            </div>
+          </div>
+
+          <div class="builder-grid" id="builderGrid">
+            <div style="min-width:0;">
+              <div class="space-between stage-meta-row">
+                <span class="muted-note" id="hoverInstruction"></span>
+                <button type="button" class="btn" id="btnRestoreExcluded" hidden></button>
+              </div>
+
+              <section id="diagramView" aria-label="Visão em Diagrama" data-i18n-aria="ariaDiagram">
+                <div class="web-box">
+                  <svg class="web-svg" id="webSvg" viewBox="0 0 1000 48" preserveAspectRatio="none" role="img" aria-label="Arcos da teia" data-i18n-aria="ariaWebSvg"></svg>
+                  <div class="web-explain" id="lineExplainText"></div>
+                </div>
+                <div class="columns-track" id="columnsTrack"></div>
+              </section>
+
+              <section id="standardView" aria-label="Visão Padrão" data-i18n-aria="ariaStandard" hidden>
+                <div class="std-grid" id="standardGrid"></div>
+              </section>
+            </div>
+
+            <aside class="manifest-drawer" id="manifestDrawer" aria-label="Manifesto Vivo e Exportação" data-i18n-aria="ariaManifest" hidden>
+              <div class="space-between">
+                <h2 class="manifest-h2" id="expTitle"></h2>
+                <button type="button" class="btn" id="btnCloseManifest"></button>
+              </div>
+
+              <div class="detail-box">
+                <label for="inputPackName"><strong id="lblPackName"></strong></label>
+                <input type="text" id="inputPackName" class="text-field mono" value="pacote-site-completo" />
+                <div id="packNameValidation" class="tag-quar" hidden></div>
+                <div id="packCollisionWarn" class="tag-wait" hidden></div>
+                <div id="packHomonymWarn" class="tag-neutral" hidden></div>
+                <span id="packPrecedenceNote" class="muted-note" style="font-size:12px;"></span>
+              </div>
+
+              <div class="detail-box">
+                <strong id="prereqTitle"></strong>
+                <div id="prereqStatusBox" class="row-wrap"></div>
+                <label class="consent-row" id="prereqAckWrap" hidden>
+                  <input type="checkbox" id="chkPrereqAck" />
+                  <span id="prereqAckText"></span>
+                </label>
+                <span class="muted-note" id="secretRuleText" style="font-size:12px;"></span>
+              </div>
+
+              <div class="detail-box">
+                <strong id="scopeTitle"></strong>
+                <label class="scope-opt">
+                  <input type="radio" name="packScope" value="global" checked id="radioGlobal" />
+                  <div>
+                    <strong id="scopeGlobalLbl"></strong>
+                    <div class="muted-note" id="scopeCompatNote" style="font-size:12px;"></div>
+                  </div>
+                </label>
+                <label class="scope-opt">
+                  <input type="radio" name="packScope" value="workspace" id="radioWorkspace" />
+                  <div>
+                    <strong id="scopeWsLbl"></strong>
+                  </div>
+                </label>
+                <div id="wsRootWrap" hidden>
+                  <label for="inputWorkspaceRoot" class="muted-note" id="lblWsRoot" style="font-size:12px;display:block;margin-bottom:4px;"></label>
+                  <input type="text" id="inputWorkspaceRoot" class="text-field mono" placeholder="/caminho/do/projeto" />
+                </div>
+                <div class="mono muted-note" id="pathTargetPreview" style="font-size:11.8px;overflow-wrap:anywhere;"></div>
+                <label class="consent-row" id="codexLegacyWrap" hidden>
+                  <input type="checkbox" id="chkCodexLegacy" />
+                  <span id="codexLegacyLbl"></span>
+                </label>
+              </div>
+
+              <div class="detail-box">
+                <strong id="mdPreviewTitle"></strong>
+                <pre class="code-preview" id="mdCodePreview"></pre>
+              </div>
+
+              <div class="tag-quar" id="writeBlockReason" hidden></div>
+              <button type="button" class="btn-primary" id="btnGenerateMd"></button>
+
+              <div class="ready-box" id="packReadyBox" hidden>
+                <div class="row-wrap">
+                  <img src="assets/branding/skillupe-penguin-03.png" alt="" aria-hidden="true" width="32" height="32" class="mascot-inline" />
+                  <strong id="readyTitle"></strong>
+                </div>
+                <span class="mono" id="readySavedPath" style="font-size:11.5px;overflow-wrap:anywhere;"></span>
+                <span class="mono" id="readyBackupPath" style="font-size:11.5px;overflow-wrap:anywhere;" hidden></span>
+                <div class="row-wrap">
+                  <span class="mono" id="readySyntaxLine"></span>
+                  <button type="button" class="btn" id="btnCopyCmd"></button>
+                </div>
+                <span id="readyStopLine"></span>
+              </div>
+            </aside>
+          </div>
+
+          <section class="optional-dock" id="montadorDock" aria-label="Dock opcional de skills instaladas" data-i18n-aria="ariaDock">
+            <div class="space-between">
+              <div class="row-wrap">
+                <strong id="dockTitle"></strong>
+                <span class="tag-ok" id="dockSumTracked"></span>
+                <span class="tag-neutral" id="dockSumLocal"></span>
+              </div>
+              <div class="row-wrap">
+                <button type="button" class="btn" id="btnToggleDock" aria-expanded="false"></button>
+                <button type="button" class="btn" id="btnOpenFullInv"></button>
+              </div>
+            </div>
+            <div id="dockBody" hidden>
+              <div class="dock-list" id="dockCardList"></div>
+            </div>
+          </section>
+        </div>
+
+        <div id="otherViewRoot" hidden></div>
+      </main>
+    </div>
+  </div>
+
+  <div id="floatingSkillPopover" class="floating-popover" role="dialog" aria-modal="false" aria-labelledby="popTitle" hidden>
+    <div class="space-between">
+      <strong id="popTitle" class="pop-title"></strong>
+      <span class="tag-neutral mono" id="popSideBadge"></span>
+    </div>
+    <p id="popDesc" class="pop-desc"></p>
+    <div class="pop-meta">
+      <div><strong id="popLblFocus"></strong> <span id="popFocus"></span></div>
+      <div><strong id="popLblCreator"></strong> <span id="popCreator" class="mono"></span></div>
+      <div><strong id="popLblStars"></strong> <span id="popStars" class="mono"></span></div>
+    </div>
+    <div class="row-wrap">
+      <button type="button" class="btn" id="popBtnClose"></button>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

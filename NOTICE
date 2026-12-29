@@ -1,0 +1,20 @@
+Skillupe
+Copyright (c) 2026 Andre Lopez (epzlo)
+
+Este software e software livre / open source licenciado sob a GNU Affero General
+Public License v3.0 ou posterior (AGPL-3.0-or-later). Veja o texto completo em
+LICENSE.
+
+O nome "Skillupe", o logotipo oficial (src-tauri/icons/icon.png) e a identidade
+visual oficial sao reservados ao autor (veja TRADEMARK.md).
+
+Atribuicoes de componentes de terceiros:
+- Tauri v2 (Apache-2.0 / MIT): https://github.com/tauri-apps/tauri
+- Crates Rust permissivas (MIT / Apache-2.0 / BSD / Zlib / Unlicense / Unicode-3.0):
+  veja THIRD_PARTY_LICENSES.md e src-tauri/Cargo.lock.
+- Crates Rust sob MPL-2.0 (compativeis com AGPL-3.0 via Secondary License, Secao
+  1.12 da MPL-2.0): cssparser, cssparser-macros, dtoa-short, option-ext, selectors.
+- Bibliotecas dinamicas de sistema no Linux (LGPL-2.1 / LGPL-2.0 / BSD):
+  WebKit2GTK 4.1, GTK 3, libsoup 3, librsvg.
+- Fontes da direcao visual (SIL OFL 1.1): Inter / Inter Display (rsms/inter),
+  JetBrains Mono (JetBrains/JetBrainsMono) e Nerd Fonts (ryanoasis/nerd-fonts).

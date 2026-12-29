@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "method_version": "skillupe-crawler-v1.0.0",
+  "mode": "demo",
+  "generated_at_utc": "2026-12-29T12:54:29Z",
+  "inclusion_criteria": [
+    "Arquivo SKILL.md valido em repositorio publico nao arquivado no GitHub",
+    "Frontmatter YAML contendo campo name valido",
+    "Repositorios multi-skill desdobrados em entradas individuais instalaveis"
+  ],
+  "counts": {
+    "repositories_scanned": 5,
+    "skills_indexed": 21,
+    "risk_flagged": 5
+  },
+  "exclusion_counts_by_category": {
+    "no_valid_frontmatter": 0,
+    "non_agent_skill_doc": 0,
+    "empty_or_template": 0,
+    "unreachable_or_archived": 0,
+    "parse_error": 0
+  },
+  "grouped_exact_forks_count": 1,
+  "known_gaps": [
+    "GitHub Code Search limita arquivos a < 384 KB e apenas branch padrao",
+    "Repositorios privados nao sao indexados (apenas dados publicos)",
+    "Modo demo limita a repositorios semente verificados; varredura completa roda no workflow diario GitHub Actions"
+  ],
+  "qa_sampling_fp_fn": {
+    "sample_size": 21,
+    "measured_false_positives": 0,
+    "measured_false_negatives_note": "Amostragem de falsos negativos ampliada no job full do GitHub Actions."
+  },
+  "catalog_file": "catalog.jsonl.gz",
+  "sha256": "bdfe46f93a9c88a1c1be04b162450de017a7750e108e18d53526ed1b28b8424b"
+}

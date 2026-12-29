@@ -1,0 +1,10 @@
+[Unit]
+Description=Atualizar snapshot local auditavel do Skillupe (sem GitHub Actions)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -lc '"$HOME/skillupe/scripts/update-snapshot-local.sh" "$HOME/.cache/skillupe/snapshot" broad'
+Nice=10
+IOSchedulingClass=idle

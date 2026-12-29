@@ -1,0 +1,23 @@
+# Build artifacts
+/src-tauri/target/
+/target/
+/dist/
+*.AppImage
+
+# Logs and temporary files
+*.log
+*.tmp
+.DS_Store
+
+# Secrets and local environment overrides (never commit)
+.env
+.env.*
+*.pem
+*.key
+secrets/
+
+# Local test outputs and archived planning drafts (kept locally, excluded from public commit)
+/tmp/
+/demo-etapa2/
+Priompt Inicial.txt
+Prompt em 3 partes.txt

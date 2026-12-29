@@ -1,0 +1,30 @@
+# Build reproduzivel do .AppImage Linux do Skillupe sobre Ubuntu 22.04
+# Garante compatibilidade ampla de glibc e WebKit2GTK 4.1 sem instalar cargo-tauri no host.
+FROM ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PATH="/root/.cargo/bin:${PATH}"
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    ca-certificates \
+    curl \
+    wget \
+    file \
+    patchelf \
+    pkg-config \
+    libssl-dev \
+    libxdo-dev \
+    libgtk-3-dev \
+    libwebkit2gtk-4.1-dev \
+    libsoup-3.0-dev \
+    librsvg2-dev \
+    libayatana-appindicator3-dev \
+    squashfs-tools \
+    fuse \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+RUN cargo install tauri-cli --version "^2" --locked
+
+WORKDIR /workspace
