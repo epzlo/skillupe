@@ -1,6 +1,6 @@
 # Arquitetura do Catálogo Autoatualizável no Supabase (Skillupe)
 
-> **Estado atual:** migrações SQL, políticas RLS, ingestor/exporter Python e cliente Rust de sincronização incremental estão prontos no repositório, mas o projeto Supabase ainda não foi ativado pelo mantenedor. Enquanto não houver URL pública e `anon key` configuradas, o app opera 100% offline com o catálogo embutido `v2.2` (`7.538` itens) e cache local validado por `SHA-256`.
+> **Estado atual (2026-12-29):** projeto Supabase `Skillupe Catalog` ativado na organização `Skillupe`, plano Free, região `sa-east-1`. Migrações, categorias e RLS foram aplicados; a chave pública lê o feed e foi bloqueada em INSERT, UPDATE e DELETE, enquanto a secret key do worker escreve. A carga inicial publicou `7.538` itens (`6.689` skills, `520` plugins, `60` mods e `269` conectores/MCP), e o export somente leitura validou os mesmos `7.538` itens com `SHA256SUMS` íntegro. O app mantém fallback offline com o catálogo embutido `v2.2` e cache local validado por `SHA-256`. Ainda falta definir onde o worker agendado roda de forma contínua.
 
 ## 1. Fluxo Completo
 
@@ -14,7 +14,7 @@
   - Checkpoint atomico + retomada sem recomecar do zero
   - Deduplicacao SHA-256, homonimas preservadas, classificacao v2, risco, score
   - Guarda de privacidade (bloqueia /home/, tokens, segredos)
-  - Upsert em lotes (SUPABASE_SERVICE_ROLE_KEY apenas em memoria no worker)
+  - Upsert em lotes (SUPABASE_SECRET_KEY apenas em memoria no worker)
               |
               v
 [Supabase Postgres (RLS Read-Only)]
@@ -25,7 +25,7 @@
        |             |
        v             v
 [App Desktop Rust]   [Site Publico do Catalogo]
-  - URL publica + anon key (somente leitura)
+  - URL publica + publishable key (somente leitura)
   - Sync incremental por updated_at (abertura, manual e intervalo configuravel)
   - Grava cache local atomico (~/.cache/skillupe/snapshot/) + SHA-256
   - Fallback offline automatico para ultimo cache valido ou catalogo embutido
@@ -57,8 +57,8 @@ O Supabase gerencia o banco Postgres, API REST e RLS, mas não executa coletas l
 
 ## 4. Segurança e Privacidade
 
-- **App Desktop e Site Público:** usam exclusivamente `SUPABASE_URL` pública e `SUPABASE_ANON_KEY` com RLS `FOR SELECT` somente leitura. `INSERT`, `UPDATE`, `DELETE` e `TRUNCATE` são revogados de `anon` e `authenticated`.
-- **`SUPABASE_SERVICE_ROLE_KEY`:** existe **apenas** no ambiente privado do worker (`~/.config/skillupe/crawler.env`, `chmod 600`), jamais no repositório, jamais no app, jamais no site e jamais colada em chat.
+- **App Desktop e Site Público:** usam exclusivamente `SUPABASE_URL` pública e `SUPABASE_PUBLISHABLE_KEY` com RLS `FOR SELECT` somente leitura. `INSERT`, `UPDATE`, `DELETE` e `TRUNCATE` são revogados de `anon` e `authenticated`.
+- **`SUPABASE_SECRET_KEY`:** existe **apenas** no ambiente privado do worker (`~/.config/skillupe/crawler.env`, `chmod 600`), jamais no repositório, jamais no app, jamais no site e jamais colada em chat.
 - **Zero dados locais no banco público:** `crawler/supabase_sync.py` bloqueia automaticamente qualquer payload contendo `/home/<user>/`, `Segundo Cérebro`, tokens (`ghp_`, `gho_`, `github_pat_`, `sk-`) ou chaves privadas PEM antes de enviar ao Supabase.
 
 ## 5. Checklist de Ativação para o Mantenedor (Fora do Chat)
@@ -66,12 +66,12 @@ O Supabase gerencia o banco Postgres, API REST e RLS, mas não executa coletas l
 1. Acesse [supabase.com](https://supabase.com), crie um projeto novo (ex.: `skillupe-catalog`, região próxima como `sa-east-1` ou `us-east-1`) e salve a senha do banco no seu cofre de senhas.
 2. Em **Project Settings -> API**, copie:
    - `Project URL` (`SUPABASE_URL`, pública);
-   - `anon public` key (`SUPABASE_ANON_KEY`, pública, protegida por RLS);
-   - `service_role` key (`SUPABASE_SERVICE_ROLE_KEY`, **secreta**, apenas para o worker).
+   - `publishable` key (`sb_publishable_...`) (`SUPABASE_PUBLISHABLE_KEY`, pública, protegida por RLS);
+   - `secret` key (`sb_secret_...`, role `service_role`) (`SUPABASE_SECRET_KEY`, **secreta**, apenas para o worker).
 3. Aplique as migrações na ordem (via SQL Editor do Supabase ou `supabase db push`):
    - `supabase/migrations/202612290001_catalog_schema.sql`
    - `supabase/migrations/202612290002_rls_policies.sql`
-   - `supabase/seed.sql` (opcional para validação inicial)
+   - somente o bloco de categorias de `supabase/seed.sql` em produção; o item de exemplo do seed fica restrito a validação local/staging
 4. Execute `supabase/tests/test_rls.sql` no SQL Editor e confirme os 3 avisos `PASS: anon INSERT/UPDATE/DELETE blocked`.
 5. Crie o arquivo de ambiente local do worker fora do repositório:
    ```bash
@@ -79,8 +79,8 @@ O Supabase gerencia o banco Postgres, API REST e RLS, mas não executa coletas l
    chmod 700 ~/.config/skillupe
    cat <<'EOF' > ~/.config/skillupe/crawler.env
    SUPABASE_URL="https://<seu-projeto>.supabase.co"
-   SUPABASE_ANON_KEY="<sua-anon-key-publica>"
-   SUPABASE_SERVICE_ROLE_KEY="<sua-service-role-secreta>"
+   SUPABASE_PUBLISHABLE_KEY="<sua-publishable-key>"
+   SUPABASE_SECRET_KEY="<sua-secret-key>"
    EOF
    chmod 600 ~/.config/skillupe/crawler.env
    ```
@@ -89,9 +89,9 @@ O Supabase gerencia o banco Postgres, API REST e RLS, mas não executa coletas l
    set -a && source ~/.config/skillupe/crawler.env && set +a
    python3 crawler/supabase_sync.py push --snapshot-dir snapshot-bundled --batch-size 200
    ```
-7. Valide o export read-only com `anon key`:
+7. Valide o export read-only com `publishable key`:
    ```bash
    python3 crawler/supabase_sync.py export --out-dir /tmp/skillupe-supa-export
    (cd /tmp/skillupe-supa-export && sha256sum -c SHA256SUMS)
    ```
-8. No aplicativo Skillupe (Configurações -> Sincronização do Catálogo), informe apenas a `SUPABASE_URL` pública e a `SUPABASE_ANON_KEY` (nunca `service_role`) e dispare a sincronização incremental.
+8. No aplicativo Skillupe (Configurações -> Sincronização do Catálogo), informe apenas a `SUPABASE_URL` pública e a `SUPABASE_PUBLISHABLE_KEY` (nunca a `secret key`) e dispare a sincronização incremental.

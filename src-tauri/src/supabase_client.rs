@@ -11,7 +11,8 @@ use std::process::Command;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SupabaseSyncConfig {
     pub supabase_url: String,
-    pub anon_key: String,
+    #[serde(alias = "anon_key")]
+    pub publishable_key: String,
     pub auto_sync_on_start: bool,
     pub sync_interval_minutes: u32,
     pub last_synced_at_utc: Option<String>,
@@ -21,7 +22,7 @@ impl Default for SupabaseSyncConfig {
     fn default() -> Self {
         Self {
             supabase_url: String::new(),
-            anon_key: String::new(),
+            publishable_key: String::new(),
             auto_sync_on_start: true,
             sync_interval_minutes: 360,
             last_synced_at_utc: None,
@@ -53,22 +54,22 @@ pub fn load_sync_config(store_dir: &Path) -> SupabaseSyncConfig {
     SupabaseSyncConfig::default()
 }
 
-/// Valida URL publica e garante que nenhuma service_role key seja aceita no app desktop.
+/// Valida URL publica e garante que nenhuma secret key seja aceita no app desktop.
 pub fn validate_public_config(cfg: &SupabaseSyncConfig) -> Result<(), String> {
     let url = cfg.supabase_url.trim();
-    if url.is_empty() && cfg.anon_key.trim().is_empty() {
+    if url.is_empty() && cfg.publishable_key.trim().is_empty() {
         return Ok(());
     }
     let is_local = url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost");
     if !url.starts_with("https://") && !is_local {
         return Err("URL do Supabase deve usar HTTPS (ou localhost apenas em dev local).".to_string());
     }
-    let key = cfg.anon_key.trim();
+    let key = cfg.publishable_key.trim();
     if key.is_empty() {
-        return Err("Informe a anon key publica somente leitura (nunca service_role).".to_string());
+        return Err("Informe a publishable key publica somente leitura (nunca a secret key).".to_string());
     }
-    if key.contains("service_role") || jwt_contains_service_role(key) {
-        return Err("Bloqueado: chave service_role nunca pode ser configurada no aplicativo desktop. Use apenas a anon key publica com RLS.".to_string());
+    if key.starts_with("sb_secret_") || key.contains("service_role") || jwt_contains_service_role(key) {
+        return Err("Bloqueado: secret key nunca pode ser configurada no aplicativo desktop. Use apenas a publishable key publica com RLS.".to_string());
     }
     if cfg.sync_interval_minutes < 15 {
         return Err("Intervalo minimo de sincronizacao e de 15 minutos.".to_string());
@@ -237,7 +238,7 @@ pub fn merge_delta_into_cache(
 
 pub fn trigger_incremental_sync(store_dir: &Path, cache_snapshot_dir: &Path) -> SyncResult {
     let mut cfg = load_sync_config(store_dir);
-    if cfg.supabase_url.trim().is_empty() || cfg.anon_key.trim().is_empty() {
+    if cfg.supabase_url.trim().is_empty() || cfg.publishable_key.trim().is_empty() {
         return SyncResult {
             ok: true,
             configured: false,
@@ -275,9 +276,7 @@ pub fn trigger_incremental_sync(store_dir: &Path, cache_snapshot_dir: &Path) -> 
             "--max-time",
             "20",
             "-H",
-            &format!("apikey: {}", cfg.anon_key.trim()),
-            "-H",
-            &format!("Authorization: Bearer {}", cfg.anon_key.trim()),
+            &format!("apikey: {}", cfg.publishable_key.trim()),
             "-H",
             "Accept: application/json",
             &url,
@@ -371,22 +370,31 @@ mod tests {
         // JWT payload: {"role":"service_role"} -> eyJyb2xlIjoic2VydmljZV9yb2xlIn0
         let bad_cfg = SupabaseSyncConfig {
             supabase_url: "https://demo.supabase.co".to_string(),
-            anon_key: "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.sig".to_string(),
+            publishable_key: "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.sig".to_string(),
             auto_sync_on_start: true,
             sync_interval_minutes: 60,
             last_synced_at_utc: None,
         };
         let err = validate_public_config(&bad_cfg).unwrap_err();
-        assert!(err.contains("service_role"));
+        assert!(err.contains("secret key"));
 
         let http_cfg = SupabaseSyncConfig {
             supabase_url: "http://evil.example.com".to_string(),
-            anon_key: "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.sig".to_string(),
+            publishable_key: "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.sig".to_string(),
             auto_sync_on_start: true,
             sync_interval_minutes: 60,
             last_synced_at_utc: None,
         };
         assert!(validate_public_config(&http_cfg).is_err());
+
+        let secret_cfg = SupabaseSyncConfig {
+            supabase_url: "https://demo.supabase.co".to_string(),
+            publishable_key: "sb_secret_fake".to_string(),
+            auto_sync_on_start: true,
+            sync_interval_minutes: 60,
+            last_synced_at_utc: None,
+        };
+        assert!(validate_public_config(&secret_cfg).is_err());
     }
 
     #[test]

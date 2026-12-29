@@ -2,9 +2,9 @@
 """
 Ingestor em lotes (Crawler -> Supabase) e Exporter de snapshot (Supabase -> catalog.jsonl.gz + SHA256SUMS).
 Regras de seguranca:
-  - SUPABASE_SERVICE_ROLE_KEY e lida APENAS de variavel de ambiente em memoria para escrita (push).
+  - SUPABASE_SECRET_KEY e lida APENAS de variavel de ambiente em memoria para escrita (push).
   - Nunca gravada em disco, log, checkpoint ou snapshot.
-  - Leitura/export usa apenas SUPABASE_ANON_KEY (somente leitura via RLS).
+  - Leitura/export usa apenas SUPABASE_PUBLISHABLE_KEY (somente leitura via RLS).
   - Guarda defensiva bloqueia envio de qualquer caminho pessoal (/home/, C:\\Users\\) ou token/segredo.
 """
 import argparse
@@ -58,7 +58,6 @@ class SupabaseRestClient:
             method="POST",
             headers={
                 "apikey": self.api_key,
-                "Authorization": f"Bearer {self.api_key}",
                 "Content-Type": "application/json",
                 "Prefer": "resolution=merge-duplicates,return=minimal",
             },
@@ -77,7 +76,6 @@ class SupabaseRestClient:
             url,
             headers={
                 "apikey": self.api_key,
-                "Authorization": f"Bearer {self.api_key}",
                 "Accept": "application/json",
             },
         )
@@ -274,11 +272,11 @@ def export_snapshot_from_supabase(
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Skillupe Supabase batch ingestor and snapshot exporter")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p_push = sub.add_parser("push", help="Envia snapshot local ao Supabase (usa SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY)")
+    p_push = sub.add_parser("push", help="Envia snapshot local ao Supabase (usa SUPABASE_URL e SUPABASE_SECRET_KEY)")
     p_push.add_argument("--snapshot-dir", required=True)
     p_push.add_argument("--batch-size", type=int, default=200)
 
-    p_exp = sub.add_parser("export", help="Exporta snapshot read-only do Supabase (usa SUPABASE_URL e SUPABASE_ANON_KEY)")
+    p_exp = sub.add_parser("export", help="Exporta snapshot read-only do Supabase (usa SUPABASE_URL e SUPABASE_PUBLISHABLE_KEY)")
     p_exp.add_argument("--out-dir", required=True)
     p_exp.add_argument("--page-size", type=int, default=500)
 
@@ -288,13 +286,13 @@ if __name__ == "__main__":
         raise SystemExit("Erro: defina SUPABASE_URL no ambiente (fora do repositorio).")
 
     if args.cmd == "push":
-        key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+        key = os.environ.get("SUPABASE_SECRET_KEY", "").strip()
         if not key:
-            raise SystemExit("Erro: defina SUPABASE_SERVICE_ROLE_KEY no ambiente local do worker.")
+            raise SystemExit("Erro: defina SUPABASE_SECRET_KEY no ambiente local do worker.")
         res = push_snapshot_to_supabase(args.snapshot_dir, SupabaseRestClient(url, key), args.batch_size)
     else:
-        key = os.environ.get("SUPABASE_ANON_KEY", "").strip()
+        key = os.environ.get("SUPABASE_PUBLISHABLE_KEY", "").strip()
         if not key:
-            raise SystemExit("Erro: defina SUPABASE_ANON_KEY no ambiente.")
+            raise SystemExit("Erro: defina SUPABASE_PUBLISHABLE_KEY no ambiente.")
         res = export_snapshot_from_supabase(args.out_dir, SupabaseRestClient(url, key), args.page_size)
     print(json.dumps(res, ensure_ascii=False, indent=2))

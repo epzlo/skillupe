@@ -53,3 +53,15 @@ create policy "public_read_crawl_exclusions" on public.crawl_exclusions
 
 create policy "public_read_catalog_snapshots" on public.catalog_snapshots
   for select to anon, authenticated using (true);
+
+
+-- 4. Worker privileges for the secret key (service_role bypasses RLS,
+--    but still needs explicit table and sequence privileges).
+grant select, insert, update, delete on all tables in schema public to service_role;
+grant select on public.public_catalog_feed to service_role;
+grant usage, select, update on all sequences in schema public to service_role;
+
+alter default privileges in schema public
+  grant select, insert, update, delete on tables to service_role;
+alter default privileges in schema public
+  grant usage, select, update on sequences to service_role;
