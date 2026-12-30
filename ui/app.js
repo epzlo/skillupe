@@ -1560,6 +1560,7 @@
     // EXPLORAR (Destaques + 4 Abas: Skills, Plugins, Mods, Conectores) - PASSE VISUAL + SNAPSHOT ETAPA 5
     if (["home", "skills", "plugins", "mods", "connectors"].indexOf(state.view) !== -1) {
       const catList = state.catalog.length ? state.catalog : fallbackCatalog();
+      const usingRustPaged = hasTauri();
       const usingFull = Boolean(hasTauri() && state.useFullCatalog && state.fullCatalogStatus && state.fullCatalogStatus.installed);
       if (state.catalogDetailId) {
         const it = (state.fullCatalogDetailItem && state.fullCatalogDetailItem.id === state.catalogDetailId)
@@ -1670,11 +1671,12 @@
       let pageItems = [];
       let subList = [];
 
-      if (usingFull) {
-        const qKey = JSON.stringify([state.view, q, state.fCategory, state.fSubcategory, state.fTag, state.cli, state.fRisk, state.fConfidence, state.catalogSort, state.catalogPage]);
+      if (usingRustPaged) {
+        const modeTag = usingFull ? "full" : "bundled";
+        const qKey = JSON.stringify([modeTag, state.view, q, state.fCategory, state.fSubcategory, state.fTag, state.cli, state.fRisk, state.fConfidence, state.catalogSort, state.catalogPage]);
         if (state.fullCatalogQueryKey !== qKey) {
           state.fullCatalogQueryKey = qKey;
-          queryFullCatalogPage();
+          queryRustCatalogPage();
         }
         const pd = state.fullCatalogPageData;
         if (pd && pd.ok) {
@@ -1718,11 +1720,11 @@
       const tabTitle = state.view === "home" ? t.expLeadTitle : ({ skills: t.navSkills, plugins: t.navPlugins, mods: t.navMods, connectors: t.navConnectors }[state.view] || state.view);
       const snap = state.snapshotMeta;
       const fcSt = state.fullCatalogStatus;
-      const totTotal = usingFull && fcSt ? fcSt.total_items : catList.length;
-      const totSkills = usingFull && fcSt ? fcSt.skills_count : catList.filter(function (x) { return x.tab === "skills"; }).length;
-      const totPlugins = usingFull && fcSt ? fcSt.plugins_count : catList.filter(function (x) { return x.tab === "plugins"; }).length;
-      const totMods = usingFull && fcSt ? fcSt.mods_count : catList.filter(function (x) { return x.tab === "mods"; }).length;
-      const totConn = usingFull && fcSt ? fcSt.connectors_count : catList.filter(function (x) { return x.tab === "connectors"; }).length;
+      const totTotal = usingFull && fcSt ? fcSt.total_items : (snap && snap.total_items ? snap.total_items : catList.length);
+      const totSkills = usingFull && fcSt ? fcSt.skills_count : (snap && snap.skills_count !== undefined ? snap.skills_count : catList.filter(function (x) { return x.tab === "skills"; }).length);
+      const totPlugins = usingFull && fcSt ? fcSt.plugins_count : (snap && snap.plugins_count !== undefined ? snap.plugins_count : catList.filter(function (x) { return x.tab === "plugins"; }).length);
+      const totMods = usingFull && fcSt ? fcSt.mods_count : (snap && snap.mods_count !== undefined ? snap.mods_count : catList.filter(function (x) { return x.tab === "mods"; }).length);
+      const totConn = usingFull && fcSt ? fcSt.connectors_count : (snap && snap.connectors_count !== undefined ? snap.connectors_count : catList.filter(function (x) { return x.tab === "connectors"; }).length);
       const netLbl = (state.updater && state.updater.network_mode === "offline")
         ? "Offline"
         : ((state.updater && state.updater.network_mode === "rate_limit") ? "Rate limit" : (pt() ? "Pronto offline" : "Offline-ready"));
@@ -1730,9 +1732,9 @@
         ? (pt() ? "Catálogo completo (paginado Rust)" : "Full catalog (Rust paginated)")
         : (snap && snap.delivery_source === "cache_local"
           ? (snap.manifest && snap.manifest.mode === "supabase-incremental-cache"
-            ? (pt() ? "Supabase (sincronizado)" : "Supabase (synced)")
-            : (pt() ? "Cache local" : "Local cache"))
-          : (pt() ? "Catálogo embutido v" + (snap ? snap.manifest.schema_version : "2.3") : "Bundled catalog v" + (snap ? snap.manifest.schema_version : "2.3")));
+            ? (pt() ? "Supabase (sincronizado · Rust)" : "Supabase (synced · Rust)")
+            : (pt() ? "Cache local (Rust)" : "Local cache (Rust)"))
+          : (pt() ? "Catálogo embutido v" + (snap ? snap.manifest.schema_version : "2.3") + " (Rust)" : "Bundled catalog v" + (snap ? snap.manifest.schema_version : "2.3") + " (Rust)"));
       const fullToggleBtn = (fcSt && fcSt.installed)
         ? '<button type="button" class="btn" id="btnQuickToggleFull">' + actIco("act-install", 14) + '<span>' + escHtml(usingFull ? (pt() ? "Voltar ao embutido (12k)" : "Switch to bundled (12k)") : (pt() ? "Usar completo (" + fmtNum(fcSt.total_items) + ")" : "Use full (" + fmtNum(fcSt.total_items) + ")")) + '</span></button>'
         : '<button type="button" class="btn" id="btnQuickOpenFullSettings">' + actIco("act-install", 14) + '<span>' + escHtml(pt() ? "Baixar completo (155k)" : "Download full (155k)") + '</span></button>';
@@ -1909,9 +1911,10 @@
         b.onclick = async function () {
           const cid = b.getAttribute("data-id");
           state.catalogDetailId = cid;
-          if (usingFull && hasTauri()) {
+          if (usingRustPaged) {
             try {
-              state.fullCatalogDetailItem = await window.__TAURI__.core.invoke("get_full_catalog_item_detail", { itemId: cid });
+              const cmd = usingFull ? "get_full_catalog_item_detail" : "get_bundled_catalog_item_detail";
+              state.fullCatalogDetailItem = await window.__TAURI__.core.invoke(cmd, { itemId: cid });
             } catch (_) {
               state.fullCatalogDetailItem = pageItems.find(function (x) { return x.id === cid; }) || null;
             }
@@ -2215,11 +2218,13 @@
     renderAll();
   }
 
-  async function queryFullCatalogPage() {
-    if (!hasTauri() || !state.useFullCatalog) return;
+  async function queryRustCatalogPage() {
+    if (!hasTauri()) return;
+    const isFull = Boolean(state.useFullCatalog && state.fullCatalogStatus && state.fullCatalogStatus.installed);
+    const cmd = isFull ? "query_full_catalog" : "query_bundled_catalog";
     state.fullCatalogLoading = true;
     try {
-      const res = await window.__TAURI__.core.invoke("query_full_catalog", {
+      const res = await window.__TAURI__.core.invoke(cmd, {
         query: {
           tab: state.view,
           query: state.query.trim(),
@@ -2237,13 +2242,21 @@
       if (res && res.ok) {
         state.fullCatalogPageData = res;
         state.fullCatalogOk = true;
-      } else {
+      } else if (isFull) {
         state.useFullCatalog = false;
         state.fullCatalogOk = false;
+        state.fullCatalogQueryKey = "";
         state.fullCatalogMsg = (res && res.message) || (pt() ? "Fallback automático para catálogo embutido." : "Automatic fallback to bundled catalog.");
+      } else {
+        state.fullCatalogPageData = res;
+        state.fullCatalogOk = false;
+        state.fullCatalogMsg = (res && res.message) || (pt() ? "Erro ao consultar índice embutido." : "Error querying bundled index.");
       }
     } catch (e) {
-      state.useFullCatalog = false;
+      if (isFull) {
+        state.useFullCatalog = false;
+        state.fullCatalogQueryKey = "";
+      }
       state.fullCatalogOk = false;
       state.fullCatalogMsg = String(e);
     } finally {
@@ -2324,12 +2337,9 @@
       state.supabaseSyncMsg = (res && res.message) || "";
       state.supabaseConfig = await window.__TAURI__.core.invoke("get_supabase_sync_config");
       if (res && res.ok) {
-        const [cat, snap] = await Promise.all([
-          window.__TAURI__.core.invoke("get_stage4_catalog"),
-          window.__TAURI__.core.invoke("get_catalog_snapshot")
-        ]);
-        state.catalog = cat;
-        state.snapshotMeta = snap;
+        state.snapshotMeta = await window.__TAURI__.core.invoke("get_catalog_snapshot_meta");
+        state.fullCatalogQueryKey = "";
+        state.fullCatalogPageData = null;
       }
     } catch (e) {
       state.supabaseSyncOk = false;
@@ -2343,15 +2353,14 @@
   async function loadFromTauri() {
     if (hasTauri()) {
       try {
-        const [inv, rt, upd, cat, q] = await Promise.all([
+        const [inv, rt, upd, q] = await Promise.all([
           window.__TAURI__.core.invoke("scan_local_inventory"),
           window.__TAURI__.core.invoke("get_runtime_info"),
           window.__TAURI__.core.invoke("get_updater_overview"),
-          window.__TAURI__.core.invoke("get_stage4_catalog"),
           window.__TAURI__.core.invoke("get_staging_queue")
         ]);
         try {
-          state.snapshotMeta = await window.__TAURI__.core.invoke("get_catalog_snapshot");
+          state.snapshotMeta = await window.__TAURI__.core.invoke("get_catalog_snapshot_meta");
         } catch (_) {
           state.snapshotMeta = null;
         }
@@ -2370,7 +2379,7 @@
         state.inventory = inv;
         state.runtime = rt;
         state.updater = upd;
-        state.catalog = cat;
+        state.catalog = [];
         state.queue = q;
         state.builderSkills = buildStageSkillsFromInventory(inv);
         renderAll();

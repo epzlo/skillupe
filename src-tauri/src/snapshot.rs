@@ -1,12 +1,14 @@
 use crate::catalog::{compute_auditable_score, CatalogItem, ForkOrigin};
+use crate::full_catalog::{FullCatalogCardItem, FullCatalogPageResult, FullCatalogQuery};
 use crate::scanner::SkillEntry;
 use flate2::read::GzDecoder;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io::{BufRead, BufReader, Cursor};
 use std::path::Path;
+use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
 const EMBEDDED_MANIFEST_JSON: &str = include_str!("../../snapshot-bundled/manifest.json");
@@ -432,6 +434,462 @@ pub fn search_snapshot_items(items: &[CatalogItem], query: &str, tab: Option<&st
         .collect()
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SnapshotMetaSummary {
+    pub ok: bool,
+    pub checksum_verified: bool,
+    pub source_dir: String,
+    pub delivery_source: String,
+    pub fallback_reason: Option<String>,
+    pub load_ms: u128,
+    pub total_items: usize,
+    pub skills_count: usize,
+    pub plugins_count: usize,
+    pub mods_count: usize,
+    pub connectors_count: usize,
+    pub manifest: SnapshotManifest,
+}
+
+struct CachedBundledIndex {
+    cache_key: String,
+    meta: SnapshotMetaSummary,
+    items: Vec<CatalogItem>,
+    id_to_idx: HashMap<String, usize>,
+    name_lows: Vec<String>,
+    search_blobs: Vec<String>,
+}
+
+static BUNDLED_INDEX: OnceLock<Mutex<Option<CachedBundledIndex>>> = OnceLock::new();
+
+pub fn invalidate_bundled_index() {
+    if let Some(lock) = BUNDLED_INDEX.get() {
+        if let Ok(mut guard) = lock.lock() {
+            *guard = None;
+        }
+    }
+}
+
+fn counts_from_manifest(m: &SnapshotManifest) -> (usize, usize, usize, usize, usize) {
+    let total = m.counts.skills_indexed;
+    let plugins = m.counts.plugins_count;
+    let mods = m.counts.mods_count;
+    let connectors = m.counts.connectors_count;
+    let skills = if m.counts.skills_count > 0 {
+        m.counts.skills_count
+    } else {
+        total.saturating_sub(plugins + mods + connectors)
+    };
+    (total, skills, plugins, mods, connectors)
+}
+
+/// Carrega apenas metadados e valida SHA-256 do snapshot vencedor (cache local vs embutido)
+/// sem descomprimir os 12.000 itens nem trafegar JSON pesado para o WebView.
+pub fn load_snapshot_meta_smart(cache_dir: &Path) -> Result<SnapshotMetaSummary, String> {
+    let start = Instant::now();
+    let emb_manifest: SnapshotManifest = serde_json::from_str(EMBEDDED_MANIFEST_JSON)
+        .map_err(|e| format!("manifest.json embutido invalido: {e}"))?;
+    let emb_sha = sha256_bytes_hex(EMBEDDED_CATALOG_GZ);
+    if emb_sha != emb_manifest.sha256 {
+        return Err(format!(
+            "Checksum SHA-256 invalido no snapshot embutido: esperado {}, obtido {}.",
+            emb_manifest.sha256, emb_sha
+        ));
+    }
+
+    let mut fallback_reason: Option<String> = None;
+    let man_path = cache_dir.join("manifest.json");
+    if man_path.is_file() {
+        match fs::read_to_string(&man_path)
+            .map_err(|e| format!("Falha ao ler manifest.json do cache: {e}"))
+            .and_then(|raw| {
+                serde_json::from_str::<SnapshotManifest>(&raw)
+                    .map_err(|e| format!("manifest.json do cache invalido: {e}"))
+            }) {
+            Ok(cached_man) => {
+                let c_ver = schema_ver_tuple(&cached_man.schema_version);
+                let e_ver = schema_ver_tuple(&emb_manifest.schema_version);
+                if c_ver > e_ver
+                    || (c_ver == e_ver
+                        && cached_man.generated_at_utc >= emb_manifest.generated_at_utc)
+                {
+                    let cat_path = cache_dir.join(&cached_man.catalog_file);
+                    match sha256_file_hex(&cat_path) {
+                        Ok(actual_sha) if actual_sha == cached_man.sha256 => {
+                            let (tot, sk, pl, md, cn) = counts_from_manifest(&cached_man);
+                            return Ok(SnapshotMetaSummary {
+                                ok: true,
+                                checksum_verified: true,
+                                source_dir: cache_dir.to_string_lossy().to_string(),
+                                delivery_source: "cache_local".to_string(),
+                                fallback_reason: None,
+                                load_ms: start.elapsed().as_millis(),
+                                total_items: tot,
+                                skills_count: sk,
+                                plugins_count: pl,
+                                mods_count: md,
+                                connectors_count: cn,
+                                manifest: cached_man,
+                            });
+                        }
+                        Ok(actual_sha) => {
+                            fallback_reason = Some(format!(
+                                "Cache local rejeitado: Checksum SHA-256 invalido (esperado {}, obtido {}).",
+                                cached_man.sha256, actual_sha
+                            ));
+                        }
+                        Err(e) => {
+                            fallback_reason = Some(format!("Cache local rejeitado: {e}"));
+                        }
+                    }
+                } else {
+                    fallback_reason = Some(format!(
+                        "Cache local antigo (schema {}, {}) substituido pelo catalogo embutido mais novo (schema {}).",
+                        cached_man.schema_version,
+                        cached_man.generated_at_utc,
+                        emb_manifest.schema_version
+                    ));
+                }
+            }
+            Err(e) => {
+                fallback_reason = Some(format!("Cache local rejeitado: {e}"));
+            }
+        }
+    }
+
+    let (tot, sk, pl, md, cn) = counts_from_manifest(&emb_manifest);
+    Ok(SnapshotMetaSummary {
+        ok: true,
+        checksum_verified: true,
+        source_dir: "embedded://snapshot-bundled".to_string(),
+        delivery_source: "bundled_embedded".to_string(),
+        fallback_reason,
+        load_ms: start.elapsed().as_millis(),
+        total_items: tot,
+        skills_count: sk,
+        plugins_count: pl,
+        mods_count: md,
+        connectors_count: cn,
+        manifest: emb_manifest,
+    })
+}
+
+fn ensure_bundled_index(
+    cache_dir: &Path,
+    local_inventory: &[SkillEntry],
+) -> Result<(), String> {
+    let meta = load_snapshot_meta_smart(cache_dir)?;
+    let desired_key = format!(
+        "{}|{}|{}|{}",
+        cache_dir.display(),
+        meta.delivery_source,
+        meta.manifest.sha256,
+        local_inventory.len()
+    );
+    let lock = BUNDLED_INDEX.get_or_init(|| Mutex::new(None));
+    {
+        let guard = lock.lock().map_err(|_| "Lock do indice embutido falhou".to_string())?;
+        if let Some(cached) = guard.as_ref() {
+            if cached.cache_key == desired_key {
+                return Ok(());
+            }
+        }
+    }
+
+    let loaded = if meta.delivery_source == "cache_local" {
+        match load_snapshot_from_dir(cache_dir, local_inventory) {
+            Ok(mut l) => {
+                l.delivery_source = "cache_local".to_string();
+                l
+            }
+            Err(_) => load_embedded_bundled_snapshot(local_inventory)?,
+        }
+    } else {
+        load_embedded_bundled_snapshot(local_inventory)?
+    };
+
+    let mut id_to_idx = HashMap::with_capacity(loaded.items.len());
+    let mut name_lows = Vec::with_capacity(loaded.items.len());
+    let mut search_blobs = Vec::with_capacity(loaded.items.len());
+    for (i, it) in loaded.items.iter().enumerate() {
+        id_to_idx.insert(it.id.clone(), i);
+        let nl = it.name.to_lowercase();
+        let blob = format!(
+            "{} {} {} {} {} {} {} {} {} {}",
+            nl,
+            it.creator.to_lowercase(),
+            it.short_desc_pt.to_lowercase(),
+            it.short_desc_en.to_lowercase(),
+            it.repo.as_deref().unwrap_or("").to_lowercase(),
+            it.license.as_deref().unwrap_or("").to_lowercase(),
+            it.domain_category.as_deref().unwrap_or("").to_lowercase(),
+            it.item_type.as_deref().unwrap_or("").to_lowercase(),
+            it.subcategories.join(" ").to_lowercase(),
+            it.tags.join(" ").to_lowercase(),
+        );
+        name_lows.push(nl);
+        search_blobs.push(blob);
+    }
+
+    let mut actual_meta = meta;
+    actual_meta.total_items = loaded.items.len();
+    actual_meta.skills_count = loaded.items.iter().filter(|x| x.tab == "skills").count();
+    actual_meta.plugins_count = loaded.items.iter().filter(|x| x.tab == "plugins").count();
+    actual_meta.mods_count = loaded.items.iter().filter(|x| x.tab == "mods").count();
+    actual_meta.connectors_count = loaded.items.iter().filter(|x| x.tab == "connectors").count();
+
+    let mut guard = lock.lock().map_err(|_| "Lock do indice embutido falhou".to_string())?;
+    *guard = Some(CachedBundledIndex {
+        cache_key: desired_key,
+        meta: actual_meta,
+        items: loaded.items,
+        id_to_idx,
+        name_lows,
+        search_blobs,
+    });
+    Ok(())
+}
+
+fn item_matches_cli(it: &CatalogItem, cli: &str) -> bool {
+    if cli == "all" {
+        return true;
+    }
+    if it.cli_compat.iter().any(|c| c.eq_ignore_ascii_case(cli)) {
+        return true;
+    }
+    let has_todos = it.compat_badges.iter().any(|b| b.eq_ignore_ascii_case("TODOS"));
+    match cli {
+        "claude" => has_todos || it.compat_badges.iter().any(|b| b.eq_ignore_ascii_case("CLAUDE")),
+        "agy" => has_todos || it.compat_badges.iter().any(|b| b.eq_ignore_ascii_case("AGY")),
+        "codex" => has_todos || it.compat_badges.iter().any(|b| b.eq_ignore_ascii_case("CODEX")),
+        "generic" => {
+            it.compat_badges.iter().any(|b| {
+                let u = b.to_uppercase();
+                u == "GENÉRICO" || u == "GENERICO" || u == "GENERIC"
+            })
+        }
+        _ => false,
+    }
+}
+
+/// Consulta paginada sobre o catalogo embutido ou sincronizado (cache local),
+/// retornando apenas uma pagina leve (48 cards) ao WebView.
+pub fn query_bundled_catalog(
+    cache_dir: &Path,
+    local_inventory: &[SkillEntry],
+    q: &FullCatalogQuery,
+) -> FullCatalogPageResult {
+    let t0 = Instant::now();
+    if let Err(e) = ensure_bundled_index(cache_dir, local_inventory) {
+        return FullCatalogPageResult {
+            ok: false,
+            total_full_items: 0,
+            total_matched: 0,
+            page: 1,
+            total_pages: 1,
+            page_size: q.page_size.clamp(12, 100),
+            elapsed_ms: t0.elapsed().as_millis() as u64,
+            subcategories: vec![],
+            items: vec![],
+            message: Some(e),
+        };
+    }
+
+    let lock = BUNDLED_INDEX.get_or_init(|| Mutex::new(None));
+    let guard = match lock.lock() {
+        Ok(g) => g,
+        Err(_) => {
+            return FullCatalogPageResult {
+                ok: false,
+                total_full_items: 0,
+                total_matched: 0,
+                page: 1,
+                total_pages: 1,
+                page_size: 48,
+                elapsed_ms: 0,
+                subcategories: vec![],
+                items: vec![],
+                message: Some("Falha de lock do catalogo embutido.".to_string()),
+            };
+        }
+    };
+    let idx = match guard.as_ref() {
+        Some(i) => i,
+        None => {
+            return FullCatalogPageResult {
+                ok: false,
+                total_full_items: 0,
+                total_matched: 0,
+                page: 1,
+                total_pages: 1,
+                page_size: 48,
+                elapsed_ms: 0,
+                subcategories: vec![],
+                items: vec![],
+                message: Some("Indice embutido nao inicializado.".to_string()),
+            };
+        }
+    };
+
+    let tab = if q.tab.is_empty() { "home" } else { q.tab.as_str() };
+    let text_q = q.query.trim().to_lowercase();
+    let cat = if q.category.is_empty() { "all" } else { q.category.as_str() };
+    let sub = if q.subcategory.is_empty() { "all" } else { q.subcategory.as_str() };
+    let tag_q = q.tag.trim().to_lowercase();
+    let cli = if q.cli.is_empty() { "all" } else { q.cli.as_str() };
+    let risk = if q.risk.is_empty() { "all" } else { q.risk.as_str() };
+    let conf = if q.confidence.is_empty() { "all" } else { q.confidence.as_str() };
+
+    let mut sub_set: BTreeSet<String> = BTreeSet::new();
+    let mut matched_idx: Vec<usize> = Vec::with_capacity(256);
+
+    for (i, it) in idx.items.iter().enumerate() {
+        if tab != "home" && it.tab != tab {
+            continue;
+        }
+        let dom = it.domain_category.as_deref().unwrap_or("uncategorized");
+        if cat == "all" || dom == cat {
+            for s in &it.subcategories {
+                sub_set.insert(s.clone());
+            }
+        }
+        if cat != "all" && dom != cat {
+            continue;
+        }
+        if sub != "all" && !it.subcategories.iter().any(|s| s == sub) {
+            continue;
+        }
+        if !item_matches_cli(it, cli) {
+            continue;
+        }
+        let is_risk = it.quarantine_required || !it.risk_flags.is_empty();
+        if risk == "clean" && is_risk {
+            continue;
+        }
+        if risk == "quarantine" && !is_risk {
+            continue;
+        }
+        if conf != "all" {
+            let c = it.classification_confidence.unwrap_or(0.0);
+            match conf {
+                "high" if c < 0.80 => continue,
+                "medium" if !(0.60..0.80).contains(&c) => continue,
+                "low" if !(c > 0.0 && c < 0.60) => continue,
+                "uncat" if dom != "uncategorized" => continue,
+                _ => {}
+            }
+        }
+        if !tag_q.is_empty() && !it.tags.iter().any(|t| t.to_lowercase().contains(&tag_q)) {
+            continue;
+        }
+        if !text_q.is_empty() && !idx.search_blobs[i].contains(&text_q) {
+            continue;
+        }
+        matched_idx.push(i);
+    }
+
+    match q.sort.as_str() {
+        "stars" => matched_idx.sort_by(|&a, &b| {
+            idx.items[b]
+                .github_stars
+                .unwrap_or(0)
+                .cmp(&idx.items[a].github_stars.unwrap_or(0))
+        }),
+        "recent" => matched_idx.sort_by(|&a, &b| {
+            idx.items[a]
+                .recent_activity_days
+                .unwrap_or(999_999)
+                .cmp(&idx.items[b].recent_activity_days.unwrap_or(999_999))
+        }),
+        "name" => matched_idx.sort_by(|&a, &b| idx.name_lows[a].cmp(&idx.name_lows[b])),
+        _ => matched_idx.sort_by(|&a, &b| {
+            let ia = &idx.items[a];
+            let ib = &idx.items[b];
+            let ra = ia.quarantine_required || !ia.risk_flags.is_empty();
+            let rb = ib.quarantine_required || !ib.risk_flags.is_empty();
+            ra.cmp(&rb)
+                .then_with(|| {
+                    ib.score
+                        .composite
+                        .unwrap_or(-1.0)
+                        .partial_cmp(&ia.score.composite.unwrap_or(-1.0))
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
+                .then_with(|| idx.name_lows[a].cmp(&idx.name_lows[b]))
+        }),
+    }
+
+    let page_size = q.page_size.clamp(12, 100);
+    let total_matched = matched_idx.len();
+    let total_pages = ((total_matched + page_size - 1) / page_size).max(1);
+    let page = q.page.clamp(1, total_pages);
+    let start = (page - 1) * page_size;
+    let end = (start + page_size).min(total_matched);
+
+    let items: Vec<FullCatalogCardItem> = matched_idx[start..end]
+        .iter()
+        .map(|&i| {
+            let it = &idx.items[i];
+            FullCatalogCardItem {
+                id: it.id.clone(),
+                item_type: it.item_type.clone(),
+                tab: it.tab.clone(),
+                data_origin: it.data_origin.clone(),
+                name: it.name.clone(),
+                creator: it.creator.clone(),
+                repo: it.repo.clone(),
+                repo_url: it.repo_url.clone(),
+                short_desc_pt: it.short_desc_pt.clone(),
+                short_desc_en: it.short_desc_en.clone(),
+                category: it.category.clone(),
+                domain_category: it.domain_category.clone(),
+                subcategories: it.subcategories.clone(),
+                tags: it.tags.clone(),
+                classification_confidence: it.classification_confidence,
+                cli_compat: it.cli_compat.clone(),
+                compat_badges: it.compat_badges.clone(),
+                github_stars: it.github_stars,
+                recent_activity_days: it.recent_activity_days.map(u64::from),
+                quarantine_required: it.quarantine_required,
+                risk_flags: it.risk_flags.clone(),
+                score: it.score.clone(),
+            }
+        })
+        .collect();
+
+    FullCatalogPageResult {
+        ok: true,
+        total_full_items: idx.meta.total_items,
+        total_matched,
+        page,
+        total_pages,
+        page_size,
+        elapsed_ms: t0.elapsed().as_millis() as u64,
+        subcategories: sub_set.into_iter().collect(),
+        items,
+        message: None,
+    }
+}
+
+/// Retorna 1 unico CatalogItem completo sob demanda a partir do indice embutido/sincronizado.
+pub fn get_bundled_item_detail(
+    cache_dir: &Path,
+    local_inventory: &[SkillEntry],
+    item_id: &str,
+) -> Result<CatalogItem, String> {
+    ensure_bundled_index(cache_dir, local_inventory)?;
+    let lock = BUNDLED_INDEX.get_or_init(|| Mutex::new(None));
+    let guard = lock.lock().map_err(|_| "Lock do indice embutido falhou".to_string())?;
+    let idx = guard
+        .as_ref()
+        .ok_or_else(|| "Indice embutido nao inicializado.".to_string())?;
+    let pos = idx
+        .id_to_idx
+        .get(item_id)
+        .copied()
+        .ok_or_else(|| format!("Item {} nao encontrado no catalogo.", item_id))?;
+    Ok(idx.items[pos].clone())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -580,5 +1038,101 @@ mod tests {
         assert_eq!(loaded.delivery_source, "bundled_embedded");
         assert!(loaded.items.len() >= 7000);
         assert!(loaded.fallback_reason.unwrap_or_default().contains("Cache local antigo"));
+    }
+
+    #[test]
+    fn test_snapshot_meta_smart_verifies_sha256_without_full_items() {
+        let empty_cache = TempDir::new().unwrap();
+        let meta = load_snapshot_meta_smart(empty_cache.path()).unwrap();
+        assert!(meta.ok);
+        assert!(meta.checksum_verified);
+        assert_eq!(meta.delivery_source, "bundled_embedded");
+        assert_eq!(meta.total_items, 12000);
+        assert!(meta.skills_count >= 10000);
+        assert!(meta.plugins_count >= 1000);
+        assert!(meta.mods_count >= 100);
+        assert!(meta.connectors_count >= 300);
+    }
+
+    #[test]
+    fn test_bundled_paginated_query_filters_sorts_and_detail_lookup() {
+        let empty_cache = TempDir::new().unwrap();
+        invalidate_bundled_index();
+        let q = FullCatalogQuery {
+            tab: "skills".to_string(),
+            query: "docker".to_string(),
+            category: "all".to_string(),
+            subcategory: "all".to_string(),
+            tag: String::new(),
+            cli: "claude".to_string(),
+            risk: "clean".to_string(),
+            confidence: "all".to_string(),
+            sort: "stars".to_string(),
+            page: 1,
+            page_size: 48,
+        };
+        let p1 = query_bundled_catalog(empty_cache.path(), &[], &q);
+        assert!(p1.ok);
+        assert_eq!(p1.total_full_items, 12000);
+        assert!(p1.total_matched > 0);
+        assert!(p1.items.len() <= 48);
+        assert!(p1.items.iter().all(|x| !x.quarantine_required && x.tab == "skills"));
+
+        // Consulta quente e lookup de detalhe sob demanda
+        let t_warm = Instant::now();
+        let p2 = query_bundled_catalog(empty_cache.path(), &[], &q);
+        let warm_ms = t_warm.elapsed().as_millis();
+        assert!(p2.ok);
+        assert_eq!(p2.total_matched, p1.total_matched);
+
+        let first_id = &p1.items[0].id;
+        let t_det = Instant::now();
+        let detail = get_bundled_item_detail(empty_cache.path(), &[], first_id).unwrap();
+        let det_ms = t_det.elapsed().as_millis();
+        assert_eq!(detail.id, *first_id);
+        eprintln!(
+            "BENCH_BUNDLED_12K: total={} matched_docker_clean={} cold_ms={} warm_ms={} detail_ms={}",
+            p1.total_full_items, p1.total_matched, p1.elapsed_ms, warm_ms, det_ms
+        );
+    }
+
+    #[test]
+    fn test_bundled_cache_invalidation_picks_up_synced_snapshot() {
+        let cache = TempDir::new().unwrap();
+        write_fixture_snapshot(cache.path(), false);
+        // Promover schema_version para 9.9 para simular snapshot sincronizado mais novo
+        let man_p = cache.path().join("manifest.json");
+        let raw = fs::read_to_string(&man_p).unwrap().replace("\"2.0\"", "\"9.9\"");
+        fs::write(&man_p, raw).unwrap();
+
+        invalidate_bundled_index();
+        let meta = load_snapshot_meta_smart(cache.path()).unwrap();
+        assert_eq!(meta.delivery_source, "cache_local");
+        assert_eq!(meta.total_items, 2);
+
+        let page = query_bundled_catalog(
+            cache.path(),
+            &[],
+            &FullCatalogQuery {
+                tab: "home".to_string(),
+                query: "domain-modeling".to_string(),
+                category: "all".to_string(),
+                subcategory: "all".to_string(),
+                tag: String::new(),
+                cli: "all".to_string(),
+                risk: "all".to_string(),
+                confidence: "all".to_string(),
+                sort: "score".to_string(),
+                page: 1,
+                page_size: 48,
+            },
+        );
+        assert!(page.ok);
+        assert_eq!(page.total_full_items, 2);
+        assert_eq!(page.total_matched, 1);
+        assert_eq!(page.items[0].id, "snap-1");
+
+        let detail = get_bundled_item_detail(cache.path(), &[], "snap-1").unwrap();
+        assert_eq!(detail.name, "domain-modeling");
     }
 }

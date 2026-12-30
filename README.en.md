@@ -36,6 +36,7 @@ Multi-layer crawling across `1,199` of `1,200` candidate public GitHub repositor
 1. **Lightweight Embedded Snapshot (`snapshot-bundled/`, `12,000` items, `4.2 MB` gzipped):**
    - Includes `100%` of the `1,257` plugins, `100%` of the `100` mods, `100%` of the `333` MCP connectors, and the top `10,310` skills by auditable score (including `500` quarantine items).
    - For `pt-BR`, `11,799` descriptions are translated (`5,323` cache hits + `6,476` new via offline CTranslate2 + SentencePiece), `136` were already in Portuguese, and `65` remain honest English fallbacks.
+   - Both the bundled catalog and the Supabase-synced cache run paginated in the Rust engine (`48` cards per page, `~5 ms` warm queries, `~1 ms` on-demand detail), keeping `12,000` items out of WebView RAM.
 2. **Full Catalog Release Asset (`catalog-full.jsonl.gz`, `155,960` items, `33.08 MB` gzipped):**
    - Preserves all `155,960` items (`154,270` skills, `1,257` plugins, `100` mods, `333` MCP connectors, `40,471` grouped exact forks, `47,422` homonymous items, `13,119` quarantine-flagged, and `38,367` honestly `Uncategorized` under taxonomy `v2.1.0`), with `manifest-full.json` and `SHA256SUMS`.
    - Can be downloaded directly in **Settings (`Alt+5`)** or imported from a local offline folder with `SHA-256` verification and atomic cache (`~/.cache/skillupe/full-catalog/`). Search runs paginated in the Rust engine (`48` cards per page, `~32 ms` warm queries after `~1.07 s` cold load, `~27 ms` streaming item detail), never loading `564 MB` into the UI and falling back automatically to the `12,000` embedded items.
@@ -53,9 +54,9 @@ Technical details: [docs/CATALOG_DELIVERY.md](docs/CATALOG_DELIVERY.md) and [doc
    ```bash
    sha256sum -c SHA256SUMS --ignore-missing
    ```
-   Official `v0.1.0-alpha` checksum (`82.74 MiB` / `83 MB`):
+   Official `v0.1.0-alpha` checksum (`82.76 MiB` / `83 MB`):
    ```text
-   63cbc2b81ab06c1b8a88860983fdd1e811c52bcf105404962df205ef8c19ed4e  Skillupe_0.1.0_amd64.AppImage
+   f2b31c3c99e968c58889964ed9774f481cb07038c1e3624e0bfca5ac13707f98  Skillupe_0.1.0_amd64.AppImage
    ```
 3. Make executable and launch:
    ```bash
@@ -84,7 +85,7 @@ Reproducible local `.AppImage` build in an Ubuntu 22.04 container (rootless `pod
 - **`en -> pt` translation:** the embedded `12,000`-item snapshot is mostly translated (`11,799` translated + `136` native + `65` English fallback). Not all `139,601` unique descriptions in the full `155,960`-item catalog are translated in this alpha; the worker translates continuously over time.
 - **Per-CLI hooks:** testable target behavior, never an absolute model guarantee. Full validation of Claude post-compaction, Antigravity global `hooks.json`, and authenticated Codex remains in progress.
 - **Sandbox updater:** in this alpha, quarantine, local edit protection, and rollback operate inside an isolated sandbox (`~/.cache/skillupe/updater-sandbox`) to protect real skills.
-- **Footprint and platforms:** `.AppImage` is `82.74 MiB` (`83 MB`) due to bundled `WebKit2GTK 4.1`. `v0.1.0-alpha` targets Linux `x86_64` only; Windows and macOS are planned for `v1.1+`.
+- **Footprint and platforms:** `.AppImage` is `82.76 MiB` (`83 MB`) due to bundled `WebKit2GTK 4.1`. `v0.1.0-alpha` targets Linux `x86_64` only; Windows and macOS are planned for `v1.1+`.
 
 ## License and Trademark (Open Source · GNU AGPL-3.0-or-later)
 Skillupe is **open source** under the **GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)**.
