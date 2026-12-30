@@ -1,5 +1,5 @@
 {
-  "taxonomy_version": "2.0.0",
+  "taxonomy_version": "2.1.0",
   "description": "Taxonomia publica e auditavel do Skillupe. Separa estritamente tipo do item (skill, plugin, mod, connector) de categoria de uso para montagem de pacotes.",
   "item_types": ["skill", "plugin", "mod", "connector"],
   "min_score_threshold": 2.0,
@@ -53,7 +53,7 @@
       "builder_column": "fe1",
       "subcategories": {
         "ui-ux-systems": ["design-system", "design system", "ui-design", "ux-design", "wireframe", "prototype", "figma", "sketch", "typography", "tipografia", "color-palette", "paleta", "brand", "branding", "visual-design", "interface", "mockup", "layout"],
-        "graphics-motion": ["svg", "canvas", "webgl", "threejs", "three.js", "shader", "glsl", "animation", "animacao", "motion", "video", "hyperframes", "remotion", "ffmpeg", "image-generation", "illustration", "icon", "icons", "logo", "3d"]
+        "graphics-motion": ["svg", "canvas", "webgl", "threejs", "three.js", "shader", "glsl", "animation", "animacao", "motion", "video", "hyperframes", "remotion", "ffmpeg", "image-generation", "illustration", "icon", "icons", "logo", "3d", "blender", "gimp", "photoshop", "inkscape", "krita", "audacity", "davinci", "premiere", "after-effects", "pixel-art", "sprite", "game-art", "art-direction", "audio", "podcast", "video-editing", "photo-editing", "color-grading", "image-editing", "3d-modeling", "openscad"]
       }
     },
     "backend-api": {
@@ -62,7 +62,7 @@
       "builder_column": "be3",
       "subcategories": {
         "apis-services": ["backend", "back-end", "rest-api", "restful", "graphql", "grpc", "trpc", "websocket", "webhook", "webhooks", "openapi", "swagger", "endpoint", "microservice", "microservices", "server", "express", "fastify", "nestjs", "fastapi", "django", "flask", "spring-boot", "laravel", "rails", "gin", "axum", "actix"],
-        "architecture-domain": ["domain-modeling", "domain-driven", "ddd", "clean-architecture", "hexagonal", "cqrs", "event-driven", "queue", "kafka", "rabbitmq", "celery", "worker", "sdk", "rust", "golang", "nodejs", "elixir", "csharp", "dotnet", "java", "kotlin-backend"]
+        "architecture-domain": ["domain-modeling", "domain-driven", "ddd", "clean-architecture", "hexagonal", "cqrs", "event-driven", "queue", "kafka", "rabbitmq", "celery", "worker", "sdk", "rust", "golang", "nodejs", "elixir", "csharp", "dotnet", "java", "kotlin-backend", "python", "c++", "cpp", "cmake", "zig", "ruby", "php", "lua", "scala", "haskell", "solidity", "smart-contract", "wasm", "webassembly", "compiler", "protobuf", "terminal-ui", "tui"]
       }
     },
     "database": {
@@ -79,7 +79,7 @@
       "label_en": "Security",
       "builder_column": "sec4",
       "subcategories": {
-        "appsec-vulnerabilities": ["security", "seguranca", "owasp", "vulnerability", "vulnerabilities", "cve", "pentest", "penetration-testing", "xss", "sqli", "sql-injection", "csrf", "ssrf", "rce", "hardening", "threat-modeling", "sast", "dast", "semgrep", "bandit", "devsecops", "appsec"],
+        "appsec-vulnerabilities": ["security", "seguranca", "owasp", "vulnerability", "vulnerabilities", "cve", "pentest", "penetration-testing", "xss", "sqli", "sql-injection", "csrf", "ssrf", "rce", "hardening", "threat-modeling", "sast", "dast", "semgrep", "bandit", "devsecops", "appsec", "redteam", "red-team", "reverse-engineering", "reverse-engineer", "binary-analysis", "exploit", "reconnaissance", "osint", "shodan", "ctf"],
         "auth-crypto-privacy": ["cryptography", "criptografia", "encryption", "tls", "ssl", "oauth", "oauth2", "oidc", "jwt", "rbac", "abac", "zero-trust", "secret-scanning", "secrets", "supply-chain", "sbom", "malware", "watermark", "provenance", "c2pa", "forensics", "incident-response", "firewall", "jailbreak"]
       }
     },
@@ -89,7 +89,7 @@
       "builder_column": "fe2",
       "subcategories": {
         "automated-testing": ["testing", "test-driven", "tdd", "bdd", "unit-test", "integration-test", "e2e", "playwright", "cypress", "selenium", "puppeteer", "jest", "vitest", "pytest", "mocha", "junit", "coverage", "fuzzing", "load-testing", "k6"],
-        "qa-a11y-debug": ["accessibility", "acessibilidade", "a11y", "wcag", "aria", "screen-reader", "code-review", "revisao", "debugging", "debugger", "memory-leak", "profiler", "benchmark", "lint", "eslint", "ruff", "static-analysis", "qa", "verification"]
+        "qa-a11y-debug": ["accessibility", "acessibilidade", "a11y", "wcag", "aria", "screen-reader", "code-review", "revisao", "debugging", "debugger", "memory-leak", "profiler", "benchmark", "lint", "eslint", "ruff", "static-analysis", "qa", "verification", "code-quality", "code-audit", "triage", "diagnose", "troubleshooting", "refactor", "refactoring", "quality-gate", "qualitygate", "typecheck", "type-checking", "regression"]
       }
     },
     "devops-cloud": {
@@ -97,8 +97,8 @@
       "label_en": "DevOps & Cloud",
       "builder_column": "sec4",
       "subcategories": {
-        "containers-k8s": ["docker", "dockerfile", "podman", "kubernetes", "k8s", "helm", "helm-chart", "helm-charts", "container", "containers", "compose", "systemd", "linux", "bash", "shell-script", "nginx", "caddy", "traefik", "ansible", "vagrant"],
-        "cloud-cicd-git": ["devops", "ci/cd", "cicd", "github-actions", "gitlab-ci", "jenkins", "terraform", "opentofu", "pulumi", "aws", "azure", "gcp", "cloudflare", "vercel", "netlify", "fly.io", "prometheus", "grafana", "observability", "opentelemetry", "git", "worktree", "release-management", "packaging", "appimage", "flatpak", "homebrew"]
+        "containers-k8s": ["docker", "dockerfile", "podman", "kubernetes", "k8s", "helm", "helm-chart", "helm-charts", "container", "containers", "compose", "systemd", "linux", "bash", "shell-script", "nginx", "caddy", "traefik", "ansible", "vagrant", "kustomize", "argocd", "fluxcd", "nixos", "archlinux", "ubuntu", "debian", "wsl", "powershell", "tmux", "zsh", "fish", "dotfiles", "daemon", "ssh", "cron", "windows-ui-automation"],
+        "cloud-cicd-git": ["devops", "ci/cd", "cicd", "github-actions", "gitlab-ci", "jenkins", "circleci", "terraform", "opentofu", "pulumi", "aws", "aws-cdk", "azure", "gcp", "cloudflare", "cloudflare-workers", "vercel", "netlify", "fly.io", "prometheus", "grafana", "observability", "opentelemetry", "git", "worktree", "release-management", "packaging", "appimage", "flatpak", "homebrew", "vps", "gitlab"]
       }
     },
     "data-analytics": {
@@ -116,7 +116,7 @@
       "builder_column": "be3",
       "subcategories": {
         "ml-deep-learning": ["machine-learning", "deep-learning", "pytorch", "tensorflow", "scikit-learn", "huggingface", "transformers", "fine-tuning", "lora", "quantization", "inference", "onnx", "vllm", "computer-vision", "nlp", "speech-to-text", "tts", "whisper", "diffusion"],
-        "llm-engineering-mcp": ["rag", "retrieval-augmented", "embeddings", "evals", "llm-eval", "prompt-engineering", "structured-output", "function-calling", "mcp", "mcp-server", "model-context-protocol", "langchain", "langgraph", "llamaindex", "crewai", "autogen", "openai-api", "anthropic-api", "gemini-api"]
+        "llm-engineering-mcp": ["rag", "retrieval-augmented", "embeddings", "evals", "llm-eval", "prompt-engineering", "system-prompt", "prompt-template", "prompts", "structured-output", "function-calling", "mcp", "mcp-server", "model-context-protocol", "langchain", "langgraph", "llamaindex", "crewai", "autogen", "openai-api", "anthropic-api", "gemini-api", "context7", "comfyui", "stable-diffusion", "ollama", "gguf", "finetune"]
       }
     },
     "documentation": {
@@ -124,8 +124,8 @@
       "label_en": "Documentation & Writing",
       "builder_column": "fe2",
       "subcategories": {
-        "tech-docs": ["documentation", "documentacao", "readme", "changelog", "adr", "rfc", "wiki", "docusaurus", "mkdocs", "storybook", "jsdoc", "javadoc", "mermaid", "diagram", "diagrams", "technical-writing", "api-docs", "release-notes"],
-        "documents-publishing": ["markdown", "latex", "pdf", "docx", "pptx", "slides", "presentation", "ebook", "epub", "copyediting", "proofreading", "translation", "traducao", "i18n", "localization", "blog-post", "article", "manuscript"]
+        "tech-docs": ["documentation", "documentacao", "readme", "changelog", "adr", "rfc", "wiki", "docusaurus", "mkdocs", "storybook", "jsdoc", "javadoc", "mermaid", "diagram", "diagrams", "technical-writing", "api-docs", "release-notes", "spec", "specification", "howto", "how-to", "briefing", "handover"],
+        "documents-publishing": ["markdown", "latex", "pdf", "docx", "pptx", "slides", "presentation", "ebook", "epub", "copyediting", "proofreading", "translation", "traducao", "i18n", "localization", "blog-post", "article", "manuscript", "writing", "writer", "editorial", "avoid-ai-writing", "humanize", "humanizer", "essay", "wps-office", "libreoffice", "powerpoint", "google-docs", "resume", "cover-letter", "storytelling", "screenplay", "文档", "写作", "排版", "翻译"]
       }
     },
     "mobile": {
@@ -141,8 +141,8 @@
       "label_en": "Science & Research",
       "builder_column": "be3",
       "subcategories": {
-        "bio-chem-physics": ["bioinformatics", "genomics", "proteomics", "cheminformatics", "molecular", "biology", "chemistry", "physics", "neuroscience", "clinical", "medical", "pharmacology", "pubmed", "biopython", "rdkit", "scanpy", "alphafold"],
-        "math-academic": ["mathematics", "math", "calculus", "algebra", "olympiad", "arxiv", "citation", "bibliography", "bibtex", "literature-review", "scientific", "research-paper", "peer-review", "sympy", "scipy", "matlab", "julia", "r-lang"]
+        "bio-chem-physics": ["bioinformatics", "genomics", "proteomics", "cheminformatics", "molecular", "biology", "chemistry", "physics", "neuroscience", "clinical", "medical", "pharmacology", "pubmed", "biopython", "rdkit", "scanpy", "alphafold", "ophthalmology", "patient", "patients", "healthcare", "veterinary", "wildlife", "ecology", "astronomy", "geology"],
+        "math-academic": ["mathematics", "math", "calculus", "algebra", "olympiad", "arxiv", "citation", "bibliography", "bibtex", "literature-review", "scientific", "research-paper", "peer-review", "sympy", "scipy", "matlab", "julia", "r-lang", "academic", "thesis", "dissertation", "pedagogy", "curriculum", "education"]
       }
     },
     "productivity-business": {
@@ -150,8 +150,8 @@
       "label_en": "Productivity & Business",
       "builder_column": "sec4",
       "subcategories": {
-        "pkm-work-management": ["productivity", "produtividade", "obsidian", "notion", "linear", "jira", "trello", "asana", "slack", "discord", "email", "calendar", "meeting", "notes", "adhd", "tdah", "pomodoro", "todo", "kanban", "sprint", "scrum", "agile", "brainstorming", "planning"],
-        "business-finance-legal": ["marketing", "copywriting", "sales", "crm", "hubspot", "salesforce", "stripe", "billing", "invoice", "finance", "financas", "accounting", "trading", "stock", "crypto", "legal", "contract", "startup", "pitch-deck", "product-management", "prd", "roadmap", "customer-support", "hr", "recruiting"]
+        "pkm-work-management": ["productivity", "produtividade", "obsidian", "notion", "linear", "jira", "trello", "asana", "slack", "discord", "email", "calendar", "meeting", "notes", "adhd", "tdah", "pomodoro", "todo", "kanban", "sprint", "scrum", "agile", "brainstorming", "brainstorm", "planning", "plan-first", "kaizen", "second-brain", "knowledge-base", "pkm", "onboarding", "coaching", "retrospective"],
+        "business-finance-legal": ["marketing", "copywriting", "sales", "crm", "hubspot", "salesforce", "stripe", "billing", "invoice", "finance", "financas", "accounting", "trading", "stock", "crypto", "legal", "contract", "startup", "pitch-deck", "product-management", "prd", "roadmap", "customer-support", "hr", "recruiting", "fachanwalt", "rechtsweg", "beweislast", "sachverhalt", "juristischer", "juristisch", "kirchenrecht", "insolvenz", "sanierungsrecht", "mandantenkommunikation", "fristen", "risikoampel", "akteninhalt", "arbeitsrecht", "steuerrecht", "mietrecht", "vertragsrecht", "zivilrecht", "strafrecht", "verwaltungsrecht", "handelsrecht", "gesellschaftsrecht", "compliance", "juridico", "direito", "contrato", "tributario", "contabilidade"]
       }
     }
   }

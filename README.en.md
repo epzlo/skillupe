@@ -37,7 +37,7 @@ Multi-layer crawling across `1,199` of `1,200` candidate public GitHub repositor
    - Includes `100%` of the `1,257` plugins, `100%` of the `100` mods, `100%` of the `333` MCP connectors, and the top `10,310` skills by auditable score (including `500` quarantine items).
    - For `pt-BR`, `11,799` descriptions are translated (`5,323` cache hits + `6,476` new via offline CTranslate2 + SentencePiece), `136` were already in Portuguese, and `65` remain honest English fallbacks.
 2. **Full Catalog Release Asset (`catalog-full.jsonl.gz`, `155,960` items, `33.08 MB` gzipped):**
-   - Preserves all `155,960` items (`154,270` skills, `1,257` plugins, `100` mods, `333` MCP connectors, `40,471` grouped exact forks, `47,422` homonymous items, `13,119` quarantine-flagged, and `71,434` honestly `Uncategorized`), with `manifest-full.json` and `SHA256SUMS`.
+   - Preserves all `155,960` items (`154,270` skills, `1,257` plugins, `100` mods, `333` MCP connectors, `40,471` grouped exact forks, `47,422` homonymous items, `13,119` quarantine-flagged, and `38,367` honestly `Uncategorized` under taxonomy `v2.1.0`), with `manifest-full.json` and `SHA256SUMS`.
 3. **Public Read-Only Supabase Database + Continuous Azure VM Worker:**
    - The app ships preconfigured with only the public Supabase URL and read-only `publishable key` (`public_catalog_feed` with RLS). Zero secret keys exist in the app, repository, or release.
    - A continuous Ubuntu VM worker (`B2ats v2` on Azure, scripts in `packaging/azure-worker/`) refreshes the catalog daily/weekly, translates new `en -> pt` descriptions with a SHA-256 cache, and publishes to Supabase.

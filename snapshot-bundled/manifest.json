@@ -29,7 +29,7 @@
     "mods_count": 100,
     "connectors_count": 333,
     "risk_flagged": 615,
-    "uncategorized": 2148,
+    "uncategorized": 1442,
     "full_catalog_total_items": 155960
   },
   "exclusion_counts_by_category": {
@@ -141,7 +141,7 @@
     "checksum_required": "SHA-256"
   },
   "catalog_file": "catalog.jsonl.gz",
-  "sha256": "6fed635ba26852fe791ccc152ffc2df9471437b169c80bbfb24d7bbce6b104c8",
+  "sha256": "e9aa995036ad5c776c9722aa924165ee64e2d1b90940abdfbb35c0727124005b",
   "ecosystem_sources": {
     "github_skills_and_plugins": {
       "candidates_discovered": 1200,
@@ -192,5 +192,6 @@
       "already_pt": 136,
       "fallback_en": 65
     }
-  }
+  },
+  "taxonomy_version": "2.1.0"
 }
