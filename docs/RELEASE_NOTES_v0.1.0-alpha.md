@@ -15,7 +15,7 @@ Primeira release pública alpha do **Skillupe** para Linux (`x86_64`, `.AppImage
 
 ## Artefatos e Checksums (`SHA256SUMS`)
 ```text
-f2b31c3c99e968c58889964ed9774f481cb07038c1e3624e0bfca5ac13707f98  Skillupe_0.1.0_amd64.AppImage
+a47df561edfedf4bf95cdba09bbe518763f890e70d961a9ae068424d04ed477d  Skillupe_0.1.0_amd64.AppImage
 5b80ea159eb8150b7df72aa7123720e02125ccebe342fea12e330325b6128122  catalog-full.jsonl.gz
 ```
 Verifique antes de executar:
@@ -35,5 +35,5 @@ Em sistemas sem FUSE2, use `--appimage-extract-and-run`. Em Wayland com erro de 
 ## Limitações honestas (`v0.1.0-alpha`)
 - Não prometemos cobertura de 100% do GitHub nem tradução completa dos `155.960` itens nesta alpha (o worker contínuo na VM Azure traduz descrições novas incrementalmente).
 - Atualizador de skills opera em sandbox isolado (`~/.cache/skillupe/updater-sandbox`) nesta fase.
-- Apenas Linux `x86_64` (`82,76 MiB` / `83 MB` devido ao `WebKit2GTK 4.1`). Windows e macOS ficam para `v1.1+`.
+- Apenas Linux `x86_64` (`82,77 MiB` / `83 MB` devido ao `WebKit2GTK 4.1`). Windows e macOS ficam para `v1.1+`.
 - Licença: `GNU AGPL-3.0-or-later`. Marca **Skillupe** e mascote penguin reservados em `TRADEMARK.md`.
