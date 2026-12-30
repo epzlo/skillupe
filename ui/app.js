@@ -304,6 +304,7 @@
     invLastTrigger: null,
     invSubTab: "real", // "real" | "sandbox"
     sandboxDetailId: null,
+    sbLastTriggerId: null,
     updaterMsg: "",
     catalog: [],
     snapshotMeta: null,
@@ -320,6 +321,7 @@
     githubTokenMemoryOnly: "",
     catalogSort: "score",
     catalogDetailId: null,
+    catLastTriggerId: null,
     catalogPage: 1,
     filtersOpen: false,
     lastConcreteCli: "claude",
@@ -330,7 +332,9 @@
     fConfidence: "all",
     queue: { items: [], sandbox_dir: "~/.cache/skillupe/queue-sandbox" },
     queueDetailId: null,
+    qLastTriggerId: null,
     queueBatchConfirmOpen: false,
+    focusDetailBackOnce: false,
     queueMsg: "",
     conflictPrecedenceAck: false,
     updater: {
@@ -1057,7 +1061,14 @@
         '</button>';
       }).join("");
       document.querySelectorAll(".js-dock-inv").forEach(function (b) {
-        b.onclick = function () { state.view = "inventory"; state.invDetailIdx = Number(b.getAttribute("data-idx")); renderAll(); };
+        b.onclick = function () {
+          resetTransientViewStates();
+          state.view = "inventory";
+          state.invSubTab = "real";
+          state.invDetailIdx = Number(b.getAttribute("data-idx"));
+          state.focusDetailBackOnce = true;
+          renderAll();
+        };
       });
     }
 
@@ -1402,7 +1413,14 @@
                 (it.snapshot_path ? '<button type="button" class="btn" id="btnSbRollback">' + actIco("act-rollback", 16) + '<span>' + escHtml(t.updRollback) + '</span></button>' : '') +
               '</div>' +
             '</div>';
-            document.getElementById("btnSbBack").onclick = function () { state.sandboxDetailId = null; state.updaterMsg = ""; renderAll(); };
+            document.getElementById("btnSbBack").onclick = function () {
+              const prevId = state.sbLastTriggerId;
+              state.sandboxDetailId = null;
+              state.updaterMsg = "";
+              renderAll();
+              const cardBtn = prevId ? findCardByDataId(".js-open-sb", prevId) : null;
+              focusFirstAvailable([cardBtn, "#btnUpdCheckNow", "#tabInvSb"]);
+            };
             const bind = function (id, fn) { const el = document.getElementById(id); if (el) el.onclick = fn; };
             bind("btnSbApproveQuar", async function () { await runUpdaterCmd("apply_sandbox_update", { skillId: it.id, approveQuarantine: true, forceEvenIfInUse: false }); });
             bind("btnSbApply", async function () { await runUpdaterCmd("apply_sandbox_update", { skillId: it.id, approveQuarantine: false, forceEvenIfInUse: false }); });
@@ -1412,7 +1430,10 @@
             bind("btnSbEditBackup", async function () { await runUpdaterCmd("resolve_sandbox_local_edit", { skillId: it.id, choice: "backup_and_update" }); });
             bind("btnSbEditDiscard", async function () { await runUpdaterCmd("resolve_sandbox_local_edit", { skillId: it.id, choice: "discard_local_edit" }); });
             bind("btnSbEditPin", async function () { await runUpdaterCmd("resolve_sandbox_local_edit", { skillId: it.id, choice: "pin_as_local" }); });
-            document.getElementById("btnSbBack").focus();
+            if (state.focusDetailBackOnce) {
+              state.focusDetailBackOnce = false;
+              document.getElementById("btnSbBack").focus();
+            }
             return;
           }
         }
@@ -1473,7 +1494,13 @@
           renderAll();
         };
         document.querySelectorAll(".js-open-sb").forEach(function (b) {
-          b.onclick = function () { state.sandboxDetailId = b.getAttribute("data-id"); state.updaterMsg = ""; renderAll(); };
+          b.onclick = function () {
+            state.sbLastTriggerId = b.getAttribute("data-id");
+            state.sandboxDetailId = state.sbLastTriggerId;
+            state.updaterMsg = "";
+            state.focusDetailBackOnce = true;
+            renderAll();
+          };
         });
         return;
       }
@@ -1496,9 +1523,13 @@
           const tr = state.invLastTrigger;
           state.invDetailIdx = null;
           renderOtherView();
-          if (tr) { const el = document.getElementById(tr); if (el) el.focus(); }
+          const el = tr ? document.getElementById(tr) : null;
+          focusFirstAvailable([el, "#tabInvReal", "#btnRescanInv"]);
         };
-        document.getElementById("btnInvBack").focus();
+        if (state.focusDetailBackOnce) {
+          state.focusDetailBackOnce = false;
+          document.getElementById("btnInvBack").focus();
+        }
         return;
       }
 
@@ -1552,7 +1583,12 @@
       document.getElementById("btnRescanInv").onclick = function () { loadFromTauri(); };
       document.getElementById("tabInvSb").onclick = function () { state.invSubTab = "sandbox"; state.invDetailIdx = null; renderAll(); };
       document.querySelectorAll(".js-open-inv-card").forEach(function (b) {
-        b.onclick = function () { state.invLastTrigger = b.id; state.invDetailIdx = Number(b.getAttribute("data-idx")); renderOtherView(); };
+        b.onclick = function () {
+          state.invLastTrigger = b.id;
+          state.invDetailIdx = Number(b.getAttribute("data-idx"));
+          state.focusDetailBackOnce = true;
+          renderOtherView();
+        };
       });
       return;
     }
@@ -1643,11 +1679,19 @@
               (it.tab === "skills" ? '<button type="button" class="btn" id="btnCatSendBuilder">' + actIco("act-send-builder", 16) + '<span>' + escHtml(t.btnSendBuilder) + '</span></button>' : '') +
             '</div>' +
           '</div>';
-          document.getElementById("btnCatBack").onclick = function () { state.catalogDetailId = null; renderAll(); };
+          document.getElementById("btnCatBack").onclick = function () {
+            const prevId = state.catLastTriggerId;
+            state.catalogDetailId = null;
+            state.fullCatalogDetailItem = null;
+            renderAll();
+            const cardBtn = prevId ? findCardByDataId(".js-open-cat", prevId) : null;
+            focusFirstAvailable([cardBtn, "#btnToggleFilters", "#globalSearch"]);
+          };
           document.getElementById("btnCatAddQueue").onclick = async function () {
             if (hasTauri()) state.queue = await window.__TAURI__.core.invoke("queue_add_item", { item: it });
             else if (!state.queue.items.some(function (x) { return x.id === it.id; })) state.queue.items.push(Object.assign({ installed_in_sandbox: false, archived_previous_path: null }, it));
             renderAll();
+            focusFirstAvailable(["#btnCatSendBuilder", "#btnCatBack"]);
           };
           const sbBtn = document.getElementById("btnCatSendBuilder");
           if (sbBtn) sbBtn.onclick = function () {
@@ -1656,9 +1700,12 @@
             } else {
               state.builderSkills.forEach(function (s) { if (s.name === it.name) s.selected = true; });
             }
-            state.view = "builder"; state.catalogDetailId = null; renderAll();
+            navigateToView("builder", { focusSelector: "#btnToggleManifest" });
           };
-          document.getElementById("btnCatBack").focus();
+          if (state.focusDetailBackOnce) {
+            state.focusDetailBackOnce = false;
+            document.getElementById("btnCatBack").focus();
+          }
           return;
         }
       }
@@ -1906,11 +1953,13 @@
       const bQFull = document.getElementById("btnQuickToggleFull");
       if (bQFull) bQFull.onclick = function () { state.useFullCatalog = !state.useFullCatalog; state.catalogPage = 1; state.fullCatalogQueryKey = ""; renderOtherView(); };
       const bQSet = document.getElementById("btnQuickOpenFullSettings");
-      if (bQSet) bQSet.onclick = function () { state.view = "settings"; renderAll(); };
+      if (bQSet) bQSet.onclick = function () { navigateToView("settings", { focusSelector: "#btnDownloadFullCatalog" }); };
       document.querySelectorAll(".js-open-cat").forEach(function (b) {
         b.onclick = async function () {
           const cid = b.getAttribute("data-id");
+          state.catLastTriggerId = cid;
           state.catalogDetailId = cid;
+          state.focusDetailBackOnce = true;
           if (usingRustPaged) {
             try {
               const cmd = usingFull ? "get_full_catalog_item_detail" : "get_bundled_catalog_item_detail";
@@ -1953,7 +2002,14 @@
               '<button type="button" class="btn icon-only-btn js-tip-target" id="btnQRemove" aria-label="' + escHtml(t.qRemoveBtn) + '" data-tip="' + escHtml(t.qRemoveBtn) + '">' + actIco("act-exclude", 16) + '</button>' +
             '</div>' +
           '</div>';
-          document.getElementById("btnQBack").onclick = function () { state.queueDetailId = null; state.queueMsg = ""; renderAll(); };
+          document.getElementById("btnQBack").onclick = function () {
+            const prevId = state.qLastTriggerId;
+            state.queueDetailId = null;
+            state.queueMsg = "";
+            renderAll();
+            const cardBtn = prevId ? findCardByDataId(".js-open-q", prevId) : null;
+            focusFirstAvailable([cardBtn, "#btnQBatchOpen", '.side-btn[data-view="queue"]']);
+          };
           document.getElementById("btnQInstOne").onclick = async function () {
             if (hasTauri()) {
               const res = await window.__TAURI__.core.invoke("queue_install_sandbox", { itemIds: [it.id], confirmed: true });
@@ -1962,6 +2018,7 @@
               it.installed_in_sandbox = true; state.queueMsg = pt() ? "Instalado no sandbox [Simulado]." : "Installed in sandbox [Simulated].";
             }
             renderAll();
+            focusFirstAvailable(["#btnQInstOne", "#btnQBack"]);
           };
           const rb = document.getElementById("btnQRollback");
           if (rb) rb.onclick = async function () {
@@ -1970,20 +2027,26 @@
               state.queue = res.queue; state.queueMsg = res.message;
             }
             renderAll();
+            focusFirstAvailable(["#btnQRollback", "#btnQBack"]);
           };
           const sb = document.getElementById("btnQSendBuilder");
           if (sb) sb.onclick = function () {
             if (!state.builderSkills.some(function (s) { return s.name === it.name; })) {
               state.builderSkills.push({ id: it.id, cat: "fe2", domain_category: it.domain_category || "uncategorized", compat_badges: itemCompatBadges(it), icon: "shield", name: it.name, creator: it.creator, isLocal: false, desc: pt() ? it.relation_reason_pt : it.relation_reason_en, requiredMcp: null, selected: true, pinned: false, excluded: false });
             }
-            state.view = "builder"; state.queueDetailId = null; renderAll();
+            navigateToView("builder", { focusSelector: "#btnToggleManifest" });
           };
           document.getElementById("btnQRemove").onclick = async function () {
             if (hasTauri()) state.queue = await window.__TAURI__.core.invoke("queue_remove_item", { itemId: it.id });
             else state.queue.items = state.queue.items.filter(function (x) { return x.id !== it.id; });
-            state.queueDetailId = null; renderAll();
+            state.queueDetailId = null;
+            renderAll();
+            focusFirstAvailable([".js-open-q", "#btnQBatchOpen", '.side-btn[data-view="queue"]']);
           };
-          document.getElementById("btnQBack").focus();
+          if (state.focusDetailBackOnce) {
+            state.focusDetailBackOnce = false;
+            document.getElementById("btnQBack").focus();
+          }
           return;
         }
       }
@@ -2015,9 +2078,17 @@
               '</article>';
             }).join("") + '</div>');
       const bOpen = document.getElementById("btnQBatchOpen");
-      if (bOpen) bOpen.onclick = function () { state.queueBatchConfirmOpen = true; renderOtherView(); };
+      if (bOpen) bOpen.onclick = function () {
+        state.queueBatchConfirmOpen = true;
+        renderOtherView();
+        focusFirstAvailable(["#btnQBatchConfirm", "#btnQBatchCancel"]);
+      };
       const bCan = document.getElementById("btnQBatchCancel");
-      if (bCan) bCan.onclick = function () { state.queueBatchConfirmOpen = false; renderOtherView(); };
+      if (bCan) bCan.onclick = function () {
+        state.queueBatchConfirmOpen = false;
+        renderOtherView();
+        focusFirstAvailable(["#btnQBatchOpen", ".js-open-q"]);
+      };
       const bConf = document.getElementById("btnQBatchConfirm");
       if (bConf) bConf.onclick = async function () {
         const ids = qItems.map(function (x) { return x.id; });
@@ -2028,10 +2099,18 @@
           qItems.forEach(function (x) { x.installed_in_sandbox = true; });
           state.queueMsg = pt() ? "Lote instalado no sandbox [Simulado]." : "Batch installed in sandbox [Simulated].";
         }
-        state.queueBatchConfirmOpen = false; renderAll();
+        state.queueBatchConfirmOpen = false;
+        renderAll();
+        focusFirstAvailable(["#btnQBatchOpen", ".js-open-q", '.side-btn[data-view="queue"]']);
       };
       document.querySelectorAll(".js-open-q").forEach(function (b) {
-        b.onclick = function () { state.queueDetailId = b.getAttribute("data-id"); state.queueMsg = ""; renderOtherView(); };
+        b.onclick = function () {
+          state.qLastTriggerId = b.getAttribute("data-id");
+          state.queueDetailId = state.qLastTriggerId;
+          state.queueMsg = "";
+          state.focusDetailBackOnce = true;
+          renderOtherView();
+        };
       });
       return;
     }
@@ -2091,7 +2170,56 @@
     if (bSync) bSync.onclick = function () { runSupabaseSync(); };
     const tok = document.getElementById("inputGhToken");
     if (tok) tok.oninput = function () { state.githubTokenMemoryOnly = this.value; };
-    document.getElementById("btnBackBuilder").onclick = function () { state.view = "builder"; renderAll(); };
+    document.getElementById("btnBackBuilder").onclick = function () { navigateToView("builder", { focusSelector: '.side-btn[data-view="builder"]' }); };
+  }
+
+  function findCardByDataId(selector, idVal) {
+    const list = document.querySelectorAll(selector);
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].getAttribute("data-id") === idVal) return list[i];
+    }
+    return null;
+  }
+
+  function focusFirstAvailable(candidates) {
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i];
+      if (!c) continue;
+      const el = typeof c === "string" ? document.querySelector(c) : c;
+      if (el && !el.disabled && !el.hidden) {
+        el.focus();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function resetTransientViewStates() {
+    state.invDetailIdx = null;
+    state.sandboxDetailId = null;
+    state.catalogDetailId = null;
+    state.fullCatalogDetailItem = null;
+    state.queueDetailId = null;
+    state.queueBatchConfirmOpen = false;
+    state.focusDetailBackOnce = false;
+    hideBadgeTooltip();
+    closePopover();
+    const sb = document.getElementById("sidebar");
+    if (sb) sb.classList.remove("is-open");
+    const bm = document.getElementById("btnMenuToggle");
+    if (bm) bm.setAttribute("aria-expanded", "false");
+  }
+
+  function navigateToView(targetView, opts) {
+    const options = opts || {};
+    resetTransientViewStates();
+    state.view = targetView;
+    if (options.resetCatalogPage) state.catalogPage = 1;
+    if (options.invSubTab) state.invSubTab = options.invSubTab;
+    renderAll();
+    if (options.focusSelector) {
+      focusFirstAvailable([options.focusSelector]);
+    }
   }
 
   function renderAll(focusKey) {
@@ -2400,14 +2528,7 @@
   // Event bindings
   document.querySelectorAll(".side-btn").forEach(function (b) {
     b.onclick = function () {
-      state.view = b.getAttribute("data-view");
-      state.invDetailIdx = null;
-      state.catalogDetailId = null;
-      state.catalogPage = 1;
-      closePopover();
-      document.getElementById("sidebar").classList.remove("is-open");
-      document.getElementById("btnMenuToggle").setAttribute("aria-expanded", "false");
-      renderAll();
+      navigateToView(b.getAttribute("data-view"), { resetCatalogPage: true });
     };
   });
   document.getElementById("btnMenuToggle").onclick = function () {
@@ -2437,8 +2558,14 @@
     invalidateWrite();
     renderAll();
   };
-  document.getElementById("btnLangToggle").onclick = function () { state.lang = pt() ? "en-US" : "pt-BR"; renderAll(); };
-  document.getElementById("btnHealthPill").onclick = function () { state.view = "inventory"; state.invSubTab = "sandbox"; state.invDetailIdx = null; state.sandboxDetailId = null; closePopover(); renderAll(); };
+  document.getElementById("btnLangToggle").onclick = function () {
+    state.lang = pt() ? "en-US" : "pt-BR";
+    renderAll();
+    document.getElementById("btnLangToggle").focus();
+  };
+  document.getElementById("btnHealthPill").onclick = function () {
+    navigateToView("inventory", { invSubTab: "sandbox", focusSelector: "#tabInvSb" });
+  };
   document.getElementById("btnGoalSiteAll").onclick = function () { state.feOnly = false; state.packName = "pacote-site-completo"; invalidateWrite(); closePopover(); renderAll(); };
   document.getElementById("btnGoalFeOnly").onclick = function () { state.feOnly = true; state.packName = "pacote-front-end"; invalidateWrite(); closePopover(); renderAll(); };
   document.getElementById("btnToggleHookDrawer").onclick = function () { state.hookDrawerOpen = !state.hookDrawerOpen; renderManifestAndHook(); };
@@ -2511,12 +2638,24 @@
   };
   document.getElementById("btnRestoreExcluded").onclick = function () { state.builderSkills.forEach(function (s) { s.excluded = false; }); invalidateWrite(); renderAll(); };
   document.getElementById("btnToggleDock").onclick = function () { state.dockOpen = !state.dockOpen; renderAll(); };
-  document.getElementById("btnOpenFullInv").onclick = function () { state.view = "inventory"; state.invDetailIdx = null; renderAll(); };
+  document.getElementById("btnOpenFullInv").onclick = function () {
+    navigateToView("inventory", { invSubTab: "real", focusSelector: "#tabInvReal" });
+  };
   document.getElementById("popBtnClose").onclick = function () {
     const prev = state.activePopoverTrigger;
     closePopover();
     if (prev) { suppressFocusOpen = true; prev.focus(); suppressFocusOpen = false; }
   };
+
+  document.addEventListener("click", function (ev) {
+    const dd = document.getElementById("catFilterDropdown");
+    const ddList = document.getElementById("fltCatList");
+    const ddBtn = document.getElementById("fltCatBtn");
+    if (dd && ddList && !ddList.hidden && !dd.contains(ev.target)) {
+      ddList.hidden = true;
+      if (ddBtn) { ddBtn.setAttribute("aria-expanded", "false"); ddBtn.removeAttribute("aria-controls"); }
+    }
+  });
 
   document.addEventListener("keydown", function (ev) {
     if (ev.key === "Tab" && !popEl.hidden && state.popoverPinned) {
@@ -2531,27 +2670,46 @@
       const ddList = document.getElementById("fltCatList");
       const ddBtn = document.getElementById("fltCatBtn");
       if (ddList && !ddList.hidden) {
+        ev.preventDefault();
         ddList.hidden = true;
         if (ddBtn) { ddBtn.setAttribute("aria-expanded", "false"); ddBtn.removeAttribute("aria-controls"); ddBtn.focus(); }
         return;
       }
       const sb = document.getElementById("sidebar");
       if (sb.classList.contains("is-open")) {
+        ev.preventDefault();
         sb.classList.remove("is-open");
         document.getElementById("btnMenuToggle").setAttribute("aria-expanded", "false");
         document.getElementById("btnMenuToggle").focus();
         return;
       }
       if (!popEl.hidden) {
+        ev.preventDefault();
         const prev = state.activePopoverTrigger;
         closePopover();
         if (prev) { suppressFocusOpen = true; prev.focus(); suppressFocusOpen = false; }
         return;
       }
       if (state.manifestOpen) {
+        ev.preventDefault();
         state.manifestOpen = false;
         renderManifestAndHook();
         document.getElementById("btnToggleManifest").focus();
+        return;
+      }
+      const bCancelBatch = document.getElementById("btnQBatchCancel");
+      if (state.queueBatchConfirmOpen && bCancelBatch) {
+        ev.preventDefault();
+        bCancelBatch.click();
+        return;
+      }
+      const backBtn = document.getElementById("btnCatBack")
+        || document.getElementById("btnQBack")
+        || document.getElementById("btnSbBack")
+        || document.getElementById("btnInvBack");
+      if (backBtn) {
+        ev.preventDefault();
+        backBtn.click();
         return;
       }
     }
@@ -2559,12 +2717,8 @@
       const map = { "1": "builder", "2": "home", "3": "queue", "4": "inventory", "5": "settings" };
       if (map[ev.key]) {
         ev.preventDefault();
-        state.view = map[ev.key];
-        state.invDetailIdx = null;
-        closePopover();
-        renderAll();
-        const btn = document.querySelector('.side-btn[data-view="' + state.view + '"]');
-        if (btn) btn.focus();
+        const target = map[ev.key];
+        navigateToView(target, { resetCatalogPage: true, focusSelector: '.side-btn[data-view="' + target + '"]' });
       }
     }
   });

@@ -54,9 +54,9 @@ Detalhes técnicos em [docs/CATALOG_DELIVERY.md](docs/CATALOG_DELIVERY.md) e [do
    ```bash
    sha256sum -c SHA256SUMS --ignore-missing
    ```
-   Checksum oficial de `v0.1.0-alpha` (`82,76 MiB` / `83 MB`):
+   Checksum oficial de `v0.1.0-alpha` (`82,77 MiB` / `83 MB`):
    ```text
-   f2b31c3c99e968c58889964ed9774f481cb07038c1e3624e0bfca5ac13707f98  Skillupe_0.1.0_amd64.AppImage
+   a47df561edfedf4bf95cdba09bbe518763f890e70d961a9ae068424d04ed477d  Skillupe_0.1.0_amd64.AppImage
    ```
 3. Dê permissão de execução e abra o aplicativo:
    ```bash
@@ -85,7 +85,7 @@ Build local reproduzível do `.AppImage` em container Ubuntu 22.04 (`podman` roo
 - **Tradução `en -> pt`:** o snapshot embutido de `12.000` itens está traduzido em sua maioria (`11.799` traduzidos + `136` nativos + `65` fallback em inglês). As `139.601` descrições únicas do catálogo completo de `155.960` itens não estão todas traduzidas nesta alpha e seguem no pipeline contínuo do worker.
 - **Hooks por CLI:** comportamento alvo testável, nunca garantia absoluta do modelo. Validação completa de Claude pós-compactação, Antigravity `hooks.json` global e Codex autenticado continua em evolução.
 - **Atualizador em modo sandbox:** nesta alpha, quarentena, edição local e rollback operam em sandbox isolado (`~/.cache/skillupe/updater-sandbox`) para proteger skills reais.
-- **Recursos e plataformas:** `.AppImage` tem `82,76 MiB` (`83 MB`) devido ao `WebKit2GTK 4.1` empacotado. `v0.1.0-alpha` suporta apenas Linux `x86_64`; Windows e macOS ficam para `v1.1+`.
+- **Recursos e plataformas:** `.AppImage` tem `82,77 MiB` (`83 MB`) devido ao `WebKit2GTK 4.1` empacotado. `v0.1.0-alpha` suporta apenas Linux `x86_64`; Windows e macOS ficam para `v1.1+`.
 
 ## Licença e Marca (Open Source · GNU AGPL-3.0-or-later)
 O Skillupe é **open source** sob a **GNU Affero General Public License v3.0 ou posterior (`AGPL-3.0-or-later`)**.
