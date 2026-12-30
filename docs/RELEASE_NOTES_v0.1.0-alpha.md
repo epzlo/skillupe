@@ -8,14 +8,14 @@ Primeira release pública alpha do **Skillupe** para Linux (`x86_64`, `.AppImage
 - **Interface dark preto puro e vermelho** baseada na branding oficial do penguin, com 57 ícones preenchidos e coloridos, sidebar completa, busca no topo, lista visual de categorias em tags, badges quadradinhas sem texto no rodapé esquerdo dos cards (com tooltip no mouse/teclado/toque) e `pt-BR`/`en-US`.
 - **Catálogo real em 3 camadas:**
   - **Embutido leve (`12.000` itens, `4,2 MB` gzip):** `100%` dos `1.257` plugins, `100%` dos `100` mods, `100%` dos `333` conectores MCP e top `10.310` skills por score auditável (`11.799` descrições traduzidas `en -> pt`, `136` nativas pt-BR e `65` fallback honesto em inglês).
-  - **Catálogo completo em anexo (`catalog-full.jsonl.gz`, `155.960` itens de `1.199` repos, `33,08 MB` gzip):** `154.270` skills, `1.257` plugins, `100` mods, `333` conectores MCP, `40.471` forks agrupados, `47.422` itens homônimos, `13.119` em quarentena e `38.367` em `Não categorizado` (taxonomia `v2.1.0`).
+  - **Catálogo completo em anexo (`catalog-full.jsonl.gz`, `155.960` itens de `1.199` repos, `33,08 MB` gzip):** `154.270` skills, `1.257` plugins, `100` mods, `333` conectores MCP, `40.471` forks agrupados, `47.422` itens homônimos, `13.119` em quarentena e `38.367` em `Não categorizado` (taxonomia `v2.1.0`). Agora pode ser baixado ou importado offline direto em **Configurações (`Alt+5`)** com validação `SHA-256`, cache atômico, busca paginada em Rust (`48` cards/página, `~32 ms` por consulta quente, `~1,07 s` carga fria, `~27 ms` detalhe em streaming) e fallback automático para o embutido.
   - **Sincronização pública somente leitura com Supabase (`public_catalog_feed`):** pré-configurada apenas com URL pública e `publishable key` (zero chave secreta), com cache atômico `SHA256SUMS` e fallback offline.
 - **Montador de Pacotes (`SKILL.md` orquestrador), Inventário multi-CLI, Fila de Espera persistente e Atualizador Híbrido com Quarentena e Rollback** (em modo sandbox seguro nesta alpha).
 - **Links externos validados:** abertura no navegador padrão aceita apenas `http://` e `https://` via comando Rust sem shell arbitrário.
 
 ## Artefatos e Checksums (`SHA256SUMS`)
 ```text
-a6e27de82b8ff18b7b688cfed336ae7e855d77bfb1ba129fdac0eb25b079d0f9  Skillupe_0.1.0_amd64.AppImage
+63cbc2b81ab06c1b8a88860983fdd1e811c52bcf105404962df205ef8c19ed4e  Skillupe_0.1.0_amd64.AppImage
 5b80ea159eb8150b7df72aa7123720e02125ccebe342fea12e330325b6128122  catalog-full.jsonl.gz
 ```
 Verifique antes de executar:
@@ -28,12 +28,12 @@ Em sistemas sem FUSE2, use `--appimage-extract-and-run`. Em Wayland com erro de 
 
 ## Qualidade verificada
 - `23/23` testes unitários Python (`crawler/`, taxonomia determinística `v2.1.0`)
-- `36/36` testes Rust `cargo test --release` (incluindo proteção contra path traversal na Fila) + `1/1` prova ao vivo de sincronização Supabase (`last_synced_at_utc` preenchido)
+- `38/38` testes Rust `cargo test --release` (incluindo proteção contra path traversal na Fila, validação `SHA-256`/cache atômico/paginação do catálogo completo) + benchmark real nos `155.960` itens (`1.068 ms` carga fria, `32 ms` busca quente, `27 ms` detalhe streaming, `~377 MiB` `VmRSS` no índice completo) + `1/1` prova ao vivo de sincronização Supabase (`last_synced_at_utc` preenchido)
 - `axe-core` em `360px`, `768px` e `1440px`: `0 violations`, `0 incomplete`, `0px overflow`
 - Abertura validada do `.AppImage` em `HOME` normal e `HOME` limpo no Linux Wayland
 
 ## Limitações honestas (`v0.1.0-alpha`)
 - Não prometemos cobertura de 100% do GitHub nem tradução completa dos `155.960` itens nesta alpha (o worker contínuo na VM Azure traduz descrições novas incrementalmente).
 - Atualizador de skills opera em sandbox isolado (`~/.cache/skillupe/updater-sandbox`) nesta fase.
-- Apenas Linux `x86_64` (`82,66 MiB` / `83 MB` devido ao `WebKit2GTK 4.1`). Windows e macOS ficam para `v1.1+`.
+- Apenas Linux `x86_64` (`82,74 MiB` / `83 MB` devido ao `WebKit2GTK 4.1`). Windows e macOS ficam para `v1.1+`.
 - Licença: `GNU AGPL-3.0-or-later`. Marca **Skillupe** e mascote penguin reservados em `TRADEMARK.md`.

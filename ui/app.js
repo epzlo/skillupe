@@ -307,6 +307,16 @@
     updaterMsg: "",
     catalog: [],
     snapshotMeta: null,
+    fullCatalogStatus: null,
+    useFullCatalog: false,
+    fullCatalogDownloading: false,
+    fullCatalogLoading: false,
+    fullCatalogLocalDir: "",
+    fullCatalogMsg: "",
+    fullCatalogOk: true,
+    fullCatalogPageData: null,
+    fullCatalogDetailItem: null,
+    fullCatalogQueryKey: "",
     githubTokenMemoryOnly: "",
     catalogSort: "score",
     catalogDetailId: null,
@@ -1550,8 +1560,11 @@
     // EXPLORAR (Destaques + 4 Abas: Skills, Plugins, Mods, Conectores) - PASSE VISUAL + SNAPSHOT ETAPA 5
     if (["home", "skills", "plugins", "mods", "connectors"].indexOf(state.view) !== -1) {
       const catList = state.catalog.length ? state.catalog : fallbackCatalog();
+      const usingFull = Boolean(hasTauri() && state.useFullCatalog && state.fullCatalogStatus && state.fullCatalogStatus.installed);
       if (state.catalogDetailId) {
-        const it = catList.find(function (x) { return x.id === state.catalogDetailId; });
+        const it = (state.fullCatalogDetailItem && state.fullCatalogDetailItem.id === state.catalogDetailId)
+          ? state.fullCatalogDetailItem
+          : catList.find(function (x) { return x.id === state.catalogDetailId; });
         if (it) {
           const rel = relationBadge(it);
           const inQ = state.queue.items.some(function (x) { return x.id === it.id; });
@@ -1649,61 +1662,93 @@
         }
       }
 
-      const filtered = filterCatalogItems(catList, q);
-      if (state.catalogSort === "stars") filtered.sort(function (a, b) { return (b.github_stars || -1) - (a.github_stars || -1); });
-      else if (state.catalogSort === "recent") filtered.sort(function (a, b) { return (a.recent_activity_days !== null && a.recent_activity_days !== undefined ? a.recent_activity_days : 999999) - (b.recent_activity_days !== null && b.recent_activity_days !== undefined ? b.recent_activity_days : 999999); });
-      else if (state.catalogSort === "name") filtered.sort(function (a, b) { return a.name.localeCompare(b.name); });
-      else filtered.sort(function (a, b) {
-        const ar = Boolean(a.quarantine_required || (a.risk_flags && a.risk_flags.length));
-        const br = Boolean(b.quarantine_required || (b.risk_flags && b.risk_flags.length));
-        if (ar !== br) return ar ? 1 : -1;
-        return ((b.score && b.score.composite) || -1) - ((a.score && a.score.composite) || -1);
-      });
-
       const PAGE_SIZE = 48;
-      const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-      if (state.catalogPage > totalPages) state.catalogPage = totalPages;
-      if (state.catalogPage < 1) state.catalogPage = 1;
-      const startIdx = (state.catalogPage - 1) * PAGE_SIZE;
-      const pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+      let filtered = [];
+      let totalMatchedCount = 0;
+      let totalPages = 1;
+      let startIdx = 0;
+      let pageItems = [];
+      let subList = [];
 
-      // Subcategorias disponiveis para a aba + categoria atuais (preserva selecao valida ao trocar aba)
-      const subSet = new Set();
-      catList.forEach(function (it) {
-        if (state.view !== "home" && it.tab !== state.view) return;
-        if (state.fCategory === "all" || (it.domain_category || "uncategorized") === state.fCategory) {
-          (it.subcategories || []).forEach(function (s) { subSet.add(s); });
+      if (usingFull) {
+        const qKey = JSON.stringify([state.view, q, state.fCategory, state.fSubcategory, state.fTag, state.cli, state.fRisk, state.fConfidence, state.catalogSort, state.catalogPage]);
+        if (state.fullCatalogQueryKey !== qKey) {
+          state.fullCatalogQueryKey = qKey;
+          queryFullCatalogPage();
         }
-      });
-      const subList = Array.from(subSet).sort();
-      if (state.fSubcategory !== "all" && !subSet.has(state.fSubcategory)) {
-        state.fSubcategory = "all";
+        const pd = state.fullCatalogPageData;
+        if (pd && pd.ok) {
+          totalMatchedCount = pd.total_matched;
+          totalPages = pd.total_pages || 1;
+          if (state.catalogPage > totalPages) state.catalogPage = totalPages;
+          startIdx = (pd.page - 1) * PAGE_SIZE;
+          pageItems = pd.items || [];
+          subList = pd.subcategories || [];
+        }
+      } else {
+        filtered = filterCatalogItems(catList, q);
+        if (state.catalogSort === "stars") filtered.sort(function (a, b) { return (b.github_stars || -1) - (a.github_stars || -1); });
+        else if (state.catalogSort === "recent") filtered.sort(function (a, b) { return (a.recent_activity_days !== null && a.recent_activity_days !== undefined ? a.recent_activity_days : 999999) - (b.recent_activity_days !== null && b.recent_activity_days !== undefined ? b.recent_activity_days : 999999); });
+        else if (state.catalogSort === "name") filtered.sort(function (a, b) { return a.name.localeCompare(b.name); });
+        else filtered.sort(function (a, b) {
+          const ar = Boolean(a.quarantine_required || (a.risk_flags && a.risk_flags.length));
+          const br = Boolean(b.quarantine_required || (b.risk_flags && b.risk_flags.length));
+          if (ar !== br) return ar ? 1 : -1;
+          return ((b.score && b.score.composite) || -1) - ((a.score && a.score.composite) || -1);
+        });
+        totalMatchedCount = filtered.length;
+        totalPages = Math.max(1, Math.ceil(totalMatchedCount / PAGE_SIZE));
+        if (state.catalogPage > totalPages) state.catalogPage = totalPages;
+        if (state.catalogPage < 1) state.catalogPage = 1;
+        startIdx = (state.catalogPage - 1) * PAGE_SIZE;
+        pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+        const subSet = new Set();
+        catList.forEach(function (it) {
+          if (state.view !== "home" && it.tab !== state.view) return;
+          if (state.fCategory === "all" || (it.domain_category || "uncategorized") === state.fCategory) {
+            (it.subcategories || []).forEach(function (s) { subSet.add(s); });
+          }
+        });
+        subList = Array.from(subSet).sort();
+        if (state.fSubcategory !== "all" && !subSet.has(state.fSubcategory)) {
+          state.fSubcategory = "all";
+        }
       }
 
       const tabTitle = state.view === "home" ? t.expLeadTitle : ({ skills: t.navSkills, plugins: t.navPlugins, mods: t.navMods, connectors: t.navConnectors }[state.view] || state.view);
       const snap = state.snapshotMeta;
-      const totSkills = catList.filter(function (x) { return x.tab === "skills"; }).length;
-      const totPlugins = catList.filter(function (x) { return x.tab === "plugins"; }).length;
-      const totMods = catList.filter(function (x) { return x.tab === "mods"; }).length;
-      const totConn = catList.filter(function (x) { return x.tab === "connectors"; }).length;
+      const fcSt = state.fullCatalogStatus;
+      const totTotal = usingFull && fcSt ? fcSt.total_items : catList.length;
+      const totSkills = usingFull && fcSt ? fcSt.skills_count : catList.filter(function (x) { return x.tab === "skills"; }).length;
+      const totPlugins = usingFull && fcSt ? fcSt.plugins_count : catList.filter(function (x) { return x.tab === "plugins"; }).length;
+      const totMods = usingFull && fcSt ? fcSt.mods_count : catList.filter(function (x) { return x.tab === "mods"; }).length;
+      const totConn = usingFull && fcSt ? fcSt.connectors_count : catList.filter(function (x) { return x.tab === "connectors"; }).length;
       const netLbl = (state.updater && state.updater.network_mode === "offline")
         ? "Offline"
         : ((state.updater && state.updater.network_mode === "rate_limit") ? "Rate limit" : (pt() ? "Pronto offline" : "Offline-ready"));
-      const srcLbl = snap && snap.delivery_source === "cache_local"
-        ? (snap.manifest && snap.manifest.mode === "supabase-incremental-cache"
-          ? (pt() ? "Supabase (sincronizado)" : "Supabase (synced)")
-          : (pt() ? "Cache local" : "Local cache"))
-        : (pt() ? "Catálogo embutido v" + (snap ? snap.manifest.schema_version : "2.3") : "Bundled catalog v" + (snap ? snap.manifest.schema_version : "2.3"));
+      const srcLbl = usingFull
+        ? (pt() ? "Catálogo completo (paginado Rust)" : "Full catalog (Rust paginated)")
+        : (snap && snap.delivery_source === "cache_local"
+          ? (snap.manifest && snap.manifest.mode === "supabase-incremental-cache"
+            ? (pt() ? "Supabase (sincronizado)" : "Supabase (synced)")
+            : (pt() ? "Cache local" : "Local cache"))
+          : (pt() ? "Catálogo embutido v" + (snap ? snap.manifest.schema_version : "2.3") : "Bundled catalog v" + (snap ? snap.manifest.schema_version : "2.3")));
+      const fullToggleBtn = (fcSt && fcSt.installed)
+        ? '<button type="button" class="btn" id="btnQuickToggleFull">' + actIco("act-install", 14) + '<span>' + escHtml(usingFull ? (pt() ? "Voltar ao embutido (12k)" : "Switch to bundled (12k)") : (pt() ? "Usar completo (" + fmtNum(fcSt.total_items) + ")" : "Use full (" + fmtNum(fcSt.total_items) + ")")) + '</span></button>'
+        : '<button type="button" class="btn" id="btnQuickOpenFullSettings">' + actIco("act-install", 14) + '<span>' + escHtml(pt() ? "Baixar completo (155k)" : "Download full (155k)") + '</span></button>';
       const snapBar = snap
         ? '<div class="snap-strip" id="catalogSummaryStrip">' +
-            '<span class="tag-ok">' + uiIcon("verified", 14) + ' Snapshot SHA-256 OK</span>' +
-            '<span class="tag-pack">' + escHtml(fmtNum(catList.length) + (pt() ? ' total' : ' total')) + '</span>' +
+            (usingFull && fcSt ? '<span class="tag-ok">' + uiIcon("verified", 14) + ' Full SHA-256 OK</span>' : '<span class="tag-ok">' + uiIcon("verified", 14) + ' Snapshot SHA-256 OK</span>') +
+            '<span class="tag-pack">' + escHtml(fmtNum(totTotal) + (pt() ? ' total' : ' total')) + '</span>' +
             '<span class="tag-neutral">' + escHtml(fmtNum(totSkills) + ' Skills · ' + fmtNum(totPlugins) + ' Plugins · ' + fmtNum(totMods) + ' Mods · ' + fmtNum(totConn) + (pt() ? ' Conectores/MCP' : ' Connectors/MCP')) + '</span>' +
             '<span class="tag-neutral">' + escHtml(srcLbl + ' · ' + netLbl) + '</span>' +
-            '<span class="mono muted-note">' + escHtml(snap.manifest.generated_at_utc) + '</span>' +
+            '<span class="mono muted-note">' + escHtml(usingFull && fcSt && fcSt.generated_at_utc ? fcSt.generated_at_utc : snap.manifest.generated_at_utc) + '</span>' +
+            fullToggleBtn +
+            (state.fullCatalogLoading ? '<span class="tag-wait">' + escHtml(pt() ? 'Consultando índice Rust...' : 'Querying Rust index...') + '</span>' : '') +
+            (!state.fullCatalogOk && state.fullCatalogMsg ? '<span class="tag-quar">' + escHtml(state.fullCatalogMsg) + '</span>' : '') +
             (snap.fallback_reason ? '<span class="tag-wait">' + escHtml(snap.fallback_reason) + '</span>' : '') +
             '<details class="roots-details" style="margin:0;"><summary style="min-height:28px;">' + escHtml(pt() ? 'Cobertura, exclusões e lacunas' : 'Coverage, exclusions & gaps') + '</summary>' +
-              '<p style="margin:4px 0;"><strong>Method:</strong> <span class="mono">' + escHtml(snap.manifest.method_version + ' (' + snap.manifest.mode + ')') + '</span> · <strong>SHA-256:</strong> <span class="mono">' + escHtml(snap.manifest.sha256.slice(0, 16)) + '...</span></p>' +
+              '<p style="margin:4px 0;"><strong>Method:</strong> <span class="mono">' + escHtml(usingFull ? 'release-full-catalog (rust-paginated)' : (snap.manifest.method_version + ' (' + snap.manifest.mode + ')')) + '</span> · <strong>SHA-256:</strong> <span class="mono">' + escHtml((usingFull && fcSt && fcSt.sha256_gz ? fcSt.sha256_gz : snap.manifest.sha256).slice(0, 16)) + '...</span></p>' +
               '<p style="margin:4px 0;"><strong>' + (pt() ? 'Lacunas conhecidas:' : 'Known gaps:') + '</strong> ' + escHtml(snap.manifest.known_gaps.join(" | ")) + '</p>' +
             '</details>' +
           '</div>'
@@ -1731,9 +1776,9 @@
           '</div>'
         : '';
 
-      const pageBarHtml = filtered.length > PAGE_SIZE
+      const pageBarHtml = totalMatchedCount > PAGE_SIZE
         ? '<div class="pagination-bar">' +
-            '<span class="muted-note">' + escHtml((pt() ? "Mostrando " : "Showing ") + fmtNum(startIdx + 1) + (pt() ? " a " : " to ") + fmtNum(Math.min(startIdx + PAGE_SIZE, filtered.length)) + (pt() ? " de " : " of ") + fmtNum(filtered.length)) + '</span>' +
+            '<span class="muted-note">' + escHtml((pt() ? "Mostrando " : "Showing ") + fmtNum(startIdx + 1) + (pt() ? " a " : " to ") + fmtNum(Math.min(startIdx + PAGE_SIZE, totalMatchedCount)) + (pt() ? " de " : " of ") + fmtNum(totalMatchedCount)) + '</span>' +
             '<div class="row-wrap">' +
               '<button type="button" class="btn" id="btnCatPrev"' + (state.catalogPage <= 1 ? ' disabled' : '') + '>' + escHtml(pt() ? "← Anterior" : "← Previous") + '</button>' +
               '<span class="tag-neutral mono">' + state.catalogPage + ' / ' + totalPages + '</span>' +
@@ -1743,7 +1788,7 @@
         : '';
 
       root.innerHTML = '<div class="space-between">' +
-          '<div class="row-wrap"><img src="assets/branding/skillupe-penguin-05.png" alt="" aria-hidden="true" width="32" height="32" class="mascot-inline" /><h1 class="page-h1">' + escHtml(tabTitle) + ' (' + fmtNum(filtered.length) + ')</h1></div>' +
+          '<div class="row-wrap"><img src="assets/branding/skillupe-penguin-05.png" alt="" aria-hidden="true" width="32" height="32" class="mascot-inline" /><h1 class="page-h1">' + escHtml(tabTitle) + ' (' + fmtNum(totalMatchedCount) + ')</h1></div>' +
           '<div class="row-wrap">' +
             '<button type="button" class="btn" id="btnToggleFilters" aria-expanded="' + (state.filtersOpen ? 'true' : 'false') + '">' + escHtml((pt() ? "Filtros" : "Filters") + (hasActiveFilters() ? " ●" : "")) + '</button>' +
             (hasActiveFilters() ? '<button type="button" class="btn" id="btnClearFilters">' + escHtml(pt() ? "Limpar filtros" : "Clear filters") + '</button>' : '') +
@@ -1754,9 +1799,9 @@
         snapBar +
         filterPanelHtml +
         (pageItems.length === 0
-          ? '<div class="detail-panel empty-state-box"><img src="assets/branding/skillupe-penguin-09.png" alt="" aria-hidden="true" width="64" height="64" class="mascot-inline" /><p class="muted-note" style="margin:0;">' + escHtml(pt() ? "Nenhum item corresponde à busca e aos filtros atuais." : "No items match the current search and filters.") + '</p></div>'
+          ? '<div class="detail-panel empty-state-box"><img src="assets/branding/skillupe-penguin-09.png" alt="" aria-hidden="true" width="64" height="64" class="mascot-inline" /><p class="muted-note" style="margin:0;">' + escHtml(state.fullCatalogLoading ? (pt() ? "Carregando página do catálogo completo no motor Rust..." : "Loading full catalog page in Rust engine...") : (pt() ? "Nenhum item corresponde à busca e aos filtros atuais." : "No items match the current search and filters.")) + '</p></div>'
           : '<div class="card-grid">' + pageItems.map(function (it) {
-              const rawDesc = pt() ? it.short_desc_pt : it.short_desc_en;
+              const rawDesc = (pt() ? it.short_desc_pt : it.short_desc_en) || it.short_desc_en || it.short_desc_pt || "";
               const shortDesc = rawDesc.length > 96 ? rawDesc.slice(0, 93).trim() + "..." : rawDesc;
               const dom = it.domain_category || "uncategorized";
               const isRisk = Boolean(it.quarantine_required || (it.risk_flags && it.risk_flags.length));
@@ -1856,8 +1901,25 @@
       if (prevBtn) prevBtn.onclick = function () { state.catalogPage = Math.max(1, state.catalogPage - 1); renderOtherView(); window.scrollTo(0, 0); };
       const nextBtn = document.getElementById("btnCatNext");
       if (nextBtn) nextBtn.onclick = function () { state.catalogPage = Math.min(totalPages, state.catalogPage + 1); renderOtherView(); window.scrollTo(0, 0); };
+      const bQFull = document.getElementById("btnQuickToggleFull");
+      if (bQFull) bQFull.onclick = function () { state.useFullCatalog = !state.useFullCatalog; state.catalogPage = 1; state.fullCatalogQueryKey = ""; renderOtherView(); };
+      const bQSet = document.getElementById("btnQuickOpenFullSettings");
+      if (bQSet) bQSet.onclick = function () { state.view = "settings"; renderAll(); };
       document.querySelectorAll(".js-open-cat").forEach(function (b) {
-        b.onclick = function () { state.catalogDetailId = b.getAttribute("data-id"); renderOtherView(); };
+        b.onclick = async function () {
+          const cid = b.getAttribute("data-id");
+          state.catalogDetailId = cid;
+          if (usingFull && hasTauri()) {
+            try {
+              state.fullCatalogDetailItem = await window.__TAURI__.core.invoke("get_full_catalog_item_detail", { itemId: cid });
+            } catch (_) {
+              state.fullCatalogDetailItem = pageItems.find(function (x) { return x.id === cid; }) || null;
+            }
+          } else {
+            state.fullCatalogDetailItem = null;
+          }
+          renderOtherView();
+        };
       });
       return;
     }
@@ -1974,16 +2036,37 @@
     const titles = { settings: t.navSettings };
     const sbCfg = state.supabaseConfig || { supabase_url: "https://adztlzsubzxreetgfmql.supabase.co", publishable_key: "sb_publishable_...", auto_sync_on_start: true, sync_interval_minutes: 360, last_synced_at_utc: null };
     const sbLast = sbCfg.last_synced_at_utc || (pt() ? "Ainda não sincronizado (usando snapshot embutido)" : "Not synced yet (using bundled snapshot)");
+    const fc = state.fullCatalogStatus || { installed: false, checksum_verified: false, total_items: 0, compressed_bytes: 0, cache_dir: "~/.cache/skillupe/full-catalog", message: "" };
+    const fcMb = fc.compressed_bytes ? (fc.compressed_bytes / 1048576).toFixed(2) + " MB" : "33.08 MB";
     root.innerHTML = '<div class="detail-panel">' +
       '<div class="row-wrap"><img src="assets/branding/skillupe-penguin-10.png" alt="" aria-hidden="true" width="44" height="44" class="mascot-inline" /><div><h1 class="page-h1">' + escHtml(titles[state.view] || state.view) + '</h1><span class="muted-note">Skillupe · Find, update and pack agent skills. (AGPL-3.0-or-later)</span></div></div>' +
       '<div class="card-grid">' +
-        '<div class="detail-box"><strong>' + escHtml(pt() ? "Atalhos globais (UX-D3)" : "Global shortcuts (UX-D3)") + '</strong><span>' + escHtml(t.settingsShortcuts) + '</span></div>' +
+        '<div class="detail-box"><strong>' + escHtml(pt() ? "Catálogo Completo da Release (155.960 itens)" : "Full Release Catalog (155,960 items)") + '</strong>' +
+          '<span class="muted-note" style="font-size:12px;">' + escHtml(fc.installed
+            ? (pt() ? "Instalado e verificado por SHA-256 (" + fmtNum(fc.total_items) + " itens · " + fcMb + "). Busca paginada no motor Rust sem carregar 564 MB na UI." : "Installed and SHA-256 verified (" + fmtNum(fc.total_items) + " items · " + fcMb + "). Paginated in Rust without loading 564 MB into the UI.")
+            : (pt() ? "Opcional (33 MB gzip). Baixa da release oficial com validação SHA-256 e cache atômico; fallback automático para os 12.000 itens embutidos se ausente ou offline." : "Optional (33 MB gzip). Downloads from official release with SHA-256 check and atomic cache; automatic fallback to the 12,000 bundled items if missing or offline.")) + '</span>' +
+          '<span class="mono muted-note" style="font-size:11.5px;overflow-wrap:anywhere;">' + escHtml(fc.cache_dir || "") + '</span>' +
+          (state.fullCatalogMsg ? '<span class="' + (state.fullCatalogOk ? 'tag-ok' : 'tag-quar') + '" style="align-self:flex-start;">' + escHtml(state.fullCatalogMsg) + '</span>' : '') +
+          '<div class="row-wrap">' +
+            '<button type="button" class="btn-primary" id="btnDownloadFullCatalog"' + (state.fullCatalogDownloading ? ' disabled' : '') + '>' + actIco("act-install", 16) + '<span>' + escHtml(state.fullCatalogDownloading ? (pt() ? "Baixando e validando SHA-256..." : "Downloading & verifying SHA-256...") : (fc.installed ? (pt() ? "Rebaixar catálogo completo" : "Re-download full catalog") : (pt() ? "Baixar catálogo completo (33 MB)" : "Download full catalog (33 MB)"))) + '</span></button>' +
+            (fc.installed ? '<button type="button" class="btn" id="btnToggleUseFull">' + actIco("act-view-grid", 16) + '<span>' + escHtml(state.useFullCatalog ? (pt() ? "Usando completo (voltar a 12k)" : "Using full (switch to 12k)") : (pt() ? "Ativar busca no completo" : "Enable full catalog search")) + '</span></button>' : '') +
+            (fc.installed ? '<button type="button" class="btn" id="btnRemoveFullCatalog">' + actIco("act-exclude", 16) + '<span>' + escHtml(pt() ? "Remover cache completo" : "Remove full cache") + '</span></button>' : '') +
+          '</div>' +
+          '<details class="roots-details" style="margin-top:6px;"><summary style="min-height:28px;">' + escHtml(pt() ? "Importar pasta local (offline com SHA256SUMS)" : "Import local folder (offline with SHA256SUMS)") + '</summary>' +
+            '<div class="row-wrap" style="margin-top:6px;">' +
+              '<label for="inputFullLocalDir" class="sr-only">' + escHtml(pt() ? "Pasta com catalog-full.jsonl.gz, manifest-full.json e SHA256SUMS" : "Folder with catalog-full.jsonl.gz, manifest-full.json and SHA256SUMS") + '</label>' +
+              '<input type="text" id="inputFullLocalDir" class="text-field mono" style="flex:1;min-width:180px;" placeholder="' + escHtml(pt() ? "/caminho/para/pasta-com-catalog-full" : "/path/to/folder-with-catalog-full") + '" value="' + escHtml(state.fullCatalogLocalDir || "") + '" />' +
+              '<button type="button" class="btn" id="btnImportFullLocal"' + (state.fullCatalogDownloading ? ' disabled' : '') + '>' + escHtml(pt() ? "Validar e importar" : "Verify & import") + '</button>' +
+            '</div>' +
+          '</details>' +
+        '</div>' +
         '<div class="detail-box"><strong>' + escHtml(pt() ? "Catálogo Supabase (leitura pública)" : "Supabase Catalog (public read-only)") + '</strong>' +
-          '<span class="muted-note mono" style="font-size:12px;">' + escHtml(sbCfg.supabase_url || "") + '</span>' +
+          '<span class="muted-note mono" style="font-size:12px;overflow-wrap:anywhere;">' + escHtml(sbCfg.supabase_url || "") + '</span>' +
           '<span class="muted-note" style="font-size:12px;">' + escHtml((pt() ? "Última sincronização (UTC): " : "Last sync (UTC): ") + sbLast) + '</span>' +
           (state.supabaseSyncMsg ? '<span class="' + (state.supabaseSyncOk ? 'tag-ok' : 'tag-wait') + '" style="align-self:flex-start;">' + escHtml(state.supabaseSyncMsg) + '</span>' : '') +
           '<div class="row-wrap"><button type="button" class="btn-primary" id="btnSyncSupabaseNow"' + (state.supabaseSyncing ? ' disabled' : '') + '>' + actIco("act-update", 16) + '<span>' + escHtml(state.supabaseSyncing ? (pt() ? "Sincronizando..." : "Syncing...") : (pt() ? "Sincronizar catálogo agora" : "Sync catalog now")) + '</span></button></div>' +
         '</div>' +
+        '<div class="detail-box"><strong>' + escHtml(pt() ? "Atalhos globais (UX-D3)" : "Global shortcuts (UX-D3)") + '</strong><span>' + escHtml(t.settingsShortcuts) + '</span></div>' +
         '<div class="detail-box"><strong>' + escHtml(pt() ? "Token GitHub pessoal (opcional)" : "Personal GitHub token (optional)") + '</strong>' +
           '<label for="inputGhToken" class="muted-note" style="font-size:12px;">' + escHtml(pt() ? "Nunca obrigatorio. Mantido apenas em memoria nesta sessao; jamais gravado em pacote, manifesto, snapshot ou logs." : "Never required. Kept in memory for this session only; never written to packages, manifests, snapshots, or logs.") + '</label>' +
           '<input type="password" id="inputGhToken" class="text-field mono" placeholder="github_pat_..." value="' + escHtml(state.githubTokenMemoryOnly) + '" />' +
@@ -1991,6 +2074,16 @@
       '</div>' +
       '<div><button type="button" class="btn-primary" id="btnBackBuilder">' + escHtml(t.backBuilder) + '</button></div>' +
     '</div>';
+    const bDlFull = document.getElementById("btnDownloadFullCatalog");
+    if (bDlFull) bDlFull.onclick = function () { downloadFullCatalogRelease(); };
+    const bTogFull = document.getElementById("btnToggleUseFull");
+    if (bTogFull) bTogFull.onclick = function () { state.useFullCatalog = !state.useFullCatalog; state.catalogPage = 1; state.fullCatalogQueryKey = ""; renderAll(); };
+    const bRemFull = document.getElementById("btnRemoveFullCatalog");
+    if (bRemFull) bRemFull.onclick = function () { removeFullCatalogCache(); };
+    const inLocalFull = document.getElementById("inputFullLocalDir");
+    if (inLocalFull) inLocalFull.oninput = function () { state.fullCatalogLocalDir = this.value; };
+    const bImpFull = document.getElementById("btnImportFullLocal");
+    if (bImpFull) bImpFull.onclick = function () { importFullCatalogLocal(); };
     const bSync = document.getElementById("btnSyncSupabaseNow");
     if (bSync) bSync.onclick = function () { runSupabaseSync(); };
     const tok = document.getElementById("inputGhToken");
@@ -2122,6 +2215,105 @@
     renderAll();
   }
 
+  async function queryFullCatalogPage() {
+    if (!hasTauri() || !state.useFullCatalog) return;
+    state.fullCatalogLoading = true;
+    try {
+      const res = await window.__TAURI__.core.invoke("query_full_catalog", {
+        query: {
+          tab: state.view,
+          query: state.query.trim(),
+          category: state.fCategory,
+          subcategory: state.fSubcategory,
+          tag: state.fTag.trim(),
+          cli: state.cli,
+          risk: state.fRisk,
+          confidence: state.fConfidence,
+          sort: state.catalogSort,
+          page: state.catalogPage,
+          page_size: 48
+        }
+      });
+      if (res && res.ok) {
+        state.fullCatalogPageData = res;
+        state.fullCatalogOk = true;
+      } else {
+        state.useFullCatalog = false;
+        state.fullCatalogOk = false;
+        state.fullCatalogMsg = (res && res.message) || (pt() ? "Fallback automático para catálogo embutido." : "Automatic fallback to bundled catalog.");
+      }
+    } catch (e) {
+      state.useFullCatalog = false;
+      state.fullCatalogOk = false;
+      state.fullCatalogMsg = String(e);
+    } finally {
+      state.fullCatalogLoading = false;
+    }
+    renderOtherView();
+  }
+
+  async function importFullCatalogLocal() {
+    if (!hasTauri() || state.fullCatalogDownloading) return;
+    const dir = (state.fullCatalogLocalDir || "").trim();
+    if (!dir) {
+      state.fullCatalogOk = false;
+      state.fullCatalogMsg = pt() ? "Informe o caminho da pasta contendo catalog-full.jsonl.gz, manifest-full.json e SHA256SUMS." : "Enter the folder path containing catalog-full.jsonl.gz, manifest-full.json and SHA256SUMS.";
+      renderAll();
+      return;
+    }
+    state.fullCatalogDownloading = true;
+    state.fullCatalogOk = true;
+    state.fullCatalogMsg = pt() ? "Validando SHA-256 e importando catálogo local..." : "Verifying SHA-256 and importing local catalog...";
+    renderAll();
+    try {
+      const st = await window.__TAURI__.core.invoke("import_full_catalog_local", { sourceDir: dir });
+      state.fullCatalogStatus = st;
+      state.useFullCatalog = Boolean(st && st.installed);
+      state.fullCatalogQueryKey = "";
+      state.fullCatalogOk = true;
+      state.fullCatalogMsg = st.message || (pt() ? "Catálogo local importado com SHA-256 válido." : "Local catalog imported with valid SHA-256.");
+    } catch (e) {
+      state.fullCatalogOk = false;
+      state.fullCatalogMsg = (pt() ? "Erro recuperável na importação (embutido preservado): " : "Recoverable import error (bundled preserved): ") + String(e);
+    } finally {
+      state.fullCatalogDownloading = false;
+      renderAll();
+    }
+  }
+
+  async function downloadFullCatalogRelease() {
+    if (!hasTauri() || state.fullCatalogDownloading) return;
+    state.fullCatalogDownloading = true;
+    state.fullCatalogOk = true;
+    state.fullCatalogMsg = pt() ? "Baixando catalog-full.jsonl.gz (33 MB) e validando SHA-256..." : "Downloading catalog-full.jsonl.gz (33 MB) and verifying SHA-256...";
+    renderAll();
+    try {
+      const st = await window.__TAURI__.core.invoke("download_full_catalog_release", { releaseUrl: null });
+      state.fullCatalogStatus = st;
+      state.useFullCatalog = Boolean(st && st.installed);
+      state.fullCatalogQueryKey = "";
+      state.fullCatalogOk = true;
+      state.fullCatalogMsg = st.message || (pt() ? "Catálogo completo verificado e pronto." : "Full catalog verified and ready.");
+    } catch (e) {
+      state.fullCatalogOk = false;
+      state.fullCatalogMsg = (pt() ? "Erro recuperável (embutido preservado): " : "Recoverable error (bundled preserved): ") + String(e);
+    } finally {
+      state.fullCatalogDownloading = false;
+      renderAll();
+    }
+  }
+
+  async function removeFullCatalogCache() {
+    if (!hasTauri()) return;
+    state.fullCatalogStatus = await window.__TAURI__.core.invoke("remove_full_catalog_cache");
+    state.useFullCatalog = false;
+    state.fullCatalogPageData = null;
+    state.fullCatalogQueryKey = "";
+    state.fullCatalogOk = true;
+    state.fullCatalogMsg = pt() ? "Cache do catálogo completo removido; operando com os 12.000 itens embutidos." : "Full catalog cache removed; using the 12,000 bundled items.";
+    renderAll();
+  }
+
   async function runSupabaseSync() {
     if (!hasTauri() || state.supabaseSyncing) return;
     state.supabaseSyncing = true;
@@ -2167,6 +2359,12 @@
           state.supabaseConfig = await window.__TAURI__.core.invoke("get_supabase_sync_config");
         } catch (_) {
           state.supabaseConfig = null;
+        }
+        try {
+          state.fullCatalogStatus = await window.__TAURI__.core.invoke("get_full_catalog_status");
+          state.useFullCatalog = Boolean(state.fullCatalogStatus && state.fullCatalogStatus.installed && state.fullCatalogStatus.checksum_verified);
+        } catch (_) {
+          state.fullCatalogStatus = null;
         }
         inv.is_simulated = false;
         state.inventory = inv;

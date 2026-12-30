@@ -9,7 +9,7 @@ A coleta final sobre `1.199` de `1.200` repositórios candidatos produziu **`155
    - Garante abertura instantânea, busca rápida sem travar a UI e uso 100% offline com verificação `SHA-256` e descrições traduzidas `en -> pt`.
 2. **Camada 2: Catálogo completo como Asset da Release (`catalog-full.jsonl.gz` + `manifest-full.json` + `SHA256SUMS`):**
    - Preserva integralmente os **`155.960` itens** (`154.270` skills, `1.257` plugins, `100` mods, `333` conectores MCP, `40.471` forks agrupados, `47.422` itens homônimos, `13.119` em quarentena), sem corte silencioso.
-   - Distribuído como asset versionado na release GitHub com `SHA-256` verificável.
+   - Distribuído como asset versionado na release GitHub com `SHA-256` verificável e consumível direto no app via **Configurações (`Alt+5`)** (download HTTPS da release ou importação de pasta local offline), com cache atômico em `~/.cache/skillupe/full-catalog/`, busca paginada em Rust (`48` cards/página, `~32 ms` por consulta quente após `~1,07 s` na carga fria, `~377 MiB` `VmRSS` apenas quando ativado) e detalhe sob demanda em streaming (`~27 ms`). Se falhar ou for removido, o app volta automaticamente aos `12.000` itens embutidos.
 3. **Camada 3: Sincronização incremental via Supabase Free (`public_catalog_feed`, RLS somente leitura):**
    - O app vem pré-configurado apenas com a URL pública e a `publishable key` somente leitura (zero secret key no app ou no repositório).
    - O banco Supabase mantém o conjunto prioritário + atualizações contínuas do worker Azure dentro da folga segura de `500 MB` do Free Tier, sincronizando incrementalmente por `updated_at` em páginas de `1.000` itens e gravando `last_synced_at_utc` + cache atômico em `~/.cache/skillupe/snapshot/`.
