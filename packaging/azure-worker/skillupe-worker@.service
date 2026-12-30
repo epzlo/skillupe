@@ -8,12 +8,16 @@ Type=oneshot
 User=skillupe
 Group=skillupe
 EnvironmentFile=/etc/skillupe/crawler.env
+Environment=PYTHONUNBUFFERED=1
+Environment=OMP_NUM_THREADS=1
+Environment=OPENBLAS_NUM_THREADS=1
 ExecStart=/usr/local/lib/skillupe-worker/run.sh %i
-TimeoutStartSec=12h
+TimeoutStartSec=2h
 Nice=10
 IOSchedulingClass=idle
 CPUQuota=150%
-MemoryMax=650M
+MemoryHigh=520M
+MemoryMax=700M
 MemorySwapMax=1536M
 NoNewPrivileges=true
 PrivateTmp=true

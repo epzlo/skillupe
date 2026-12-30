@@ -15,8 +15,26 @@ import hashlib
 import json
 import os
 import re
+import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
+
+TRANSIENT_HTTP_CODES = {408, 429, 500, 502, 503, 504}
+
+
+def _log(stage: str, msg: str) -> None:
+    ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    print(f"[{ts}] [{stage}] {msg}", file=sys.stderr, flush=True)
+
+
+def _atomic_write_text(path: str, content: str) -> None:
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(content)
+    os.replace(tmp, path)
 
 FORBIDDEN_PATTERNS = [
     re.compile(r"/home/[a-zA-Z0-9._-]+/"),
@@ -38,11 +56,51 @@ def assert_public_safe_payload(obj) -> None:
 
 
 class SupabaseRestClient:
-    """Cliente REST minimo (PostgREST) sem dependencias externas obrigatorias."""
+    """Cliente REST minimo (PostgREST) com retry estritamente limitado e timeout por requisicao."""
 
-    def __init__(self, base_url: str, api_key: str):
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str,
+        timeout_sec: int = 30,
+        max_retries: int = 3,
+        backoff_base_sec: float = 2.0,
+    ):
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
+        self.timeout_sec = max(5, int(timeout_sec))
+        self.max_retries = max(0, int(max_retries))
+        self.backoff_base_sec = max(0.0, float(backoff_base_sec))
+
+    def _urlopen_with_retry(self, req: urllib.request.Request, op_label: str) -> tuple[int, bytes]:
+        attempt = 0
+        while True:
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout_sec) as resp:
+                    return resp.status, resp.read()
+            except urllib.error.HTTPError as exc:
+                if exc.code in TRANSIENT_HTTP_CODES and attempt < self.max_retries:
+                    wait_s = self.backoff_base_sec * (2 ** attempt)
+                    attempt += 1
+                    _log("supabase-http", f"{op_label} HTTP {exc.code}; retry {attempt}/{self.max_retries} em {wait_s:.1f}s")
+                    if wait_s > 0:
+                        time.sleep(wait_s)
+                    continue
+                body_preview = ""
+                try:
+                    body_preview = exc.read(240).decode("utf-8", errors="replace").strip()
+                except Exception:
+                    pass
+                raise RuntimeError(f"{op_label} falhou com HTTP {exc.code}: {body_preview}") from exc
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                if attempt < self.max_retries:
+                    wait_s = self.backoff_base_sec * (2 ** attempt)
+                    attempt += 1
+                    _log("supabase-http", f"{op_label} erro transitorio ({exc}); retry {attempt}/{self.max_retries} em {wait_s:.1f}s")
+                    if wait_s > 0:
+                        time.sleep(wait_s)
+                    continue
+                raise RuntimeError(f"{op_label} falhou apos {self.max_retries} tentativas: {exc}") from exc
 
     def upsert_batch(self, table: str, rows: list[dict], on_conflict: str | None = None) -> int:
         if not rows:
@@ -62,9 +120,9 @@ class SupabaseRestClient:
                 "Prefer": "resolution=merge-duplicates,return=minimal",
             },
         )
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            if resp.status not in (200, 201, 204):
-                raise RuntimeError(f"Upsert falhou em {table}: HTTP {resp.status}")
+        status, _ = self._urlopen_with_retry(req, f"upsert({table}, n={len(rows)})")
+        if status not in (200, 201, 204):
+            raise RuntimeError(f"Upsert falhou em {table}: HTTP {status}")
         return len(rows)
 
     def fetch_page(self, view_or_table: str, limit: int = 500, offset: int = 0, extra_qs: str = "") -> list[dict]:
@@ -79,8 +137,8 @@ class SupabaseRestClient:
                 "Accept": "application/json",
             },
         )
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+        _, body = self._urlopen_with_retry(req, f"fetch({view_or_table}, offset={offset}, limit={limit})")
+        return json.loads(body.decode("utf-8"))
 
 
 def map_entry_to_supabase_rows(entry: dict) -> tuple[dict, list[dict], dict, list[dict]]:
@@ -159,29 +217,77 @@ def map_entry_to_supabase_rows(entry: dict) -> tuple[dict, list[dict], dict, lis
     return item_row, compat_rows, score_row, risk_rows
 
 
+def _load_push_checkpoint(path: str | None, snapshot_sha: str) -> int:
+    if not path or not os.path.isfile(path):
+        return 0
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            ck = json.load(f)
+        if ck.get("snapshot_sha256") == snapshot_sha and isinstance(ck.get("committed_items"), int):
+            return max(0, ck["committed_items"])
+    except Exception:
+        return 0
+    return 0
+
+
+def _save_push_checkpoint(path: str | None, snapshot_sha: str, committed_items: int) -> None:
+    if not path:
+        return
+    payload = {
+        "snapshot_sha256": snapshot_sha,
+        "committed_items": committed_items,
+        "updated_at_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    _atomic_write_text(path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+
+
+def _clear_push_checkpoint(path: str | None) -> None:
+    if path and os.path.isfile(path):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
 def push_snapshot_to_supabase(
     snapshot_dir: str,
     client: SupabaseRestClient,
-    batch_size: int = 200,
+    batch_size: int = 100,
+    checkpoint_file: str | None = None,
+    max_seconds: float = 0.0,
+    verbose: bool = True,
 ) -> dict:
-    """Envia snapshot local validado ao Supabase em lotes atomicos por tabela."""
+    """Envia snapshot local validado ao Supabase em streaming, lotes seguros e checkpoint retomavel."""
+    t0 = time.monotonic()
     with open(os.path.join(snapshot_dir, "manifest.json"), "r", encoding="utf-8") as f:
         manifest = json.load(f)
 
-    entries = []
-    with gzip.open(os.path.join(snapshot_dir, manifest["catalog_file"]), "rt", encoding="utf-8") as gz:
-        for ln in gz:
-            if ln.strip():
-                entries.append(json.loads(ln))
+    cat_path = os.path.join(snapshot_dir, manifest["catalog_file"])
+    snap_sha = str(manifest.get("sha256") or "")
+    if not snap_sha:
+        with open(cat_path, "rb") as fh:
+            snap_sha = hashlib.sha256(fh.read()).hexdigest()
+
+    eff_batch = max(1, min(int(batch_size), 250))
+    skip_items = _load_push_checkpoint(checkpoint_file, snap_sha)
+    if verbose:
+        _log(
+            "supabase-push",
+            f"inicio snapshot={snapshot_dir} sha256={snap_sha[:12]} batch={eff_batch} retomando_de={skip_items}",
+        )
 
     items_buf, compats_buf, scores_buf, risks_buf = [], [], [], []
     totals = {"items": 0, "compat": 0, "scores": 0, "risks": 0}
+    processed_idx = 0
+    batch_num = 0
 
-    def flush():
-        nonlocal items_buf, compats_buf, scores_buf, risks_buf
-        if items_buf:
-            totals["items"] += client.upsert_batch("catalog_items", items_buf, on_conflict="id")
-            items_buf = []
+    def flush(committed_up_to: int) -> None:
+        nonlocal items_buf, compats_buf, scores_buf, risks_buf, batch_num
+        if not items_buf:
+            return
+        batch_num += 1
+        totals["items"] += client.upsert_batch("catalog_items", items_buf, on_conflict="id")
+        items_buf = []
         if compats_buf:
             totals["compat"] += client.upsert_batch("catalog_item_compat", compats_buf, on_conflict="item_id,cli_key")
             compats_buf = []
@@ -191,41 +297,90 @@ def push_snapshot_to_supabase(
         if risks_buf:
             totals["risks"] += client.upsert_batch("catalog_item_risks", risks_buf, on_conflict="item_id,reason")
             risks_buf = []
+        _save_push_checkpoint(checkpoint_file, snap_sha, committed_up_to)
+        if verbose and (batch_num == 1 or batch_num % 5 == 0):
+            _log(
+                "supabase-push",
+                f"lote={batch_num} enviados={totals['items']} (acumulado={committed_up_to}) "
+                f"compat={totals['compat']} scores={totals['scores']} risks={totals['risks']} "
+                f"elapsed={time.monotonic() - t0:.1f}s",
+            )
 
-    for e in entries:
-        it_r, cm_rs, sc_r, rk_rs = map_entry_to_supabase_rows(e)
-        items_buf.append(it_r)
-        compats_buf.extend(cm_rs)
-        scores_buf.append(sc_r)
-        risks_buf.extend(rk_rs)
-        if len(items_buf) >= batch_size:
-            flush()
-    flush()
-    return {"snapshot_dir": snapshot_dir, "batch_size": batch_size, "upserted": totals}
+    with gzip.open(cat_path, "rt", encoding="utf-8") as gz:
+        for ln in gz:
+            if not ln.strip():
+                continue
+            processed_idx += 1
+            if processed_idx <= skip_items:
+                continue
+            if max_seconds > 0 and (time.monotonic() - t0) >= max_seconds and not items_buf:
+                raise TimeoutError(
+                    f"Push interrompido pelo teto de tempo ({max_seconds}s) em {processed_idx - 1} itens; checkpoint salvo."
+                )
+            e = json.loads(ln)
+            it_r, cm_rs, sc_r, rk_rs = map_entry_to_supabase_rows(e)
+            items_buf.append(it_r)
+            compats_buf.extend(cm_rs)
+            scores_buf.append(sc_r)
+            risks_buf.extend(rk_rs)
+            if len(items_buf) >= eff_batch:
+                flush(processed_idx)
+                if max_seconds > 0 and (time.monotonic() - t0) >= max_seconds:
+                    raise TimeoutError(
+                        f"Push interrompido pelo teto de tempo ({max_seconds}s) em {processed_idx} itens; checkpoint salvo."
+                    )
+    flush(processed_idx)
+    _clear_push_checkpoint(checkpoint_file)
+    elapsed = round(time.monotonic() - t0, 2)
+    if verbose:
+        _log(
+            "supabase-push",
+            f"concluido total_arquivo={processed_idx} enviados_agora={totals['items']} pulados_ckpt={skip_items} elapsed={elapsed}s",
+        )
+    return {
+        "snapshot_dir": snapshot_dir,
+        "batch_size": eff_batch,
+        "resumed_from": skip_items,
+        "total_in_snapshot": processed_idx,
+        "elapsed_sec": elapsed,
+        "upserted": totals,
+    }
 
 
 def export_snapshot_from_supabase(
     out_dir: str,
     client: SupabaseRestClient,
     page_size: int = 500,
+    max_pages: int = 2000,
+    verbose: bool = True,
 ) -> dict:
-    """Exporta snapshot publico comprimido + manifest + SHA256SUMS a partir da API read-only do Supabase."""
+    """Exporta snapshot publico comprimido + manifest + SHA256SUMS atomicamente a partir da API read-only."""
+    t0 = time.monotonic()
     os.makedirs(out_dir, exist_ok=True)
     all_rows = []
     offset = 0
+    pages = 0
+    eff_page = max(1, min(int(page_size), 1000))
     while True:
-        page = client.fetch_page("public_catalog_feed", limit=page_size, offset=offset)
+        if pages >= max_pages:
+            raise RuntimeError(f"Export abortado por seguranca ao atingir max_pages={max_pages} ({len(all_rows)} itens).")
+        page = client.fetch_page("public_catalog_feed", limit=eff_page, offset=offset)
+        pages += 1
         if not page:
             break
         all_rows.extend(page)
-        if len(page) < page_size:
+        if verbose and (pages == 1 or pages % 5 == 0):
+            _log("supabase-export", f"pagina={pages} acumulados={len(all_rows)} elapsed={time.monotonic() - t0:.1f}s")
+        if len(page) < eff_page:
             break
-        offset += page_size
+        offset += eff_page
 
     cat_gz = os.path.join(out_dir, "catalog.jsonl.gz")
-    with gzip.open(cat_gz, "wt", encoding="utf-8") as gz:
+    cat_tmp = cat_gz + ".tmp"
+    with gzip.open(cat_tmp, "wt", encoding="utf-8") as gz:
         for r in all_rows:
             gz.write(json.dumps(r, ensure_ascii=False) + "\n")
+    os.replace(cat_tmp, cat_gz)
     with open(cat_gz, "rb") as fh:
         cat_sha = hashlib.sha256(fh.read()).hexdigest()
 
@@ -258,15 +413,18 @@ def export_snapshot_from_supabase(
         "sha256": cat_sha,
     }
     man_path = os.path.join(out_dir, "manifest.json")
-    with open(man_path, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, ensure_ascii=False, indent=2)
-        f.write("\n")
+    _atomic_write_text(man_path, json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     with open(man_path, "rb") as fh:
         man_sha = hashlib.sha256(fh.read()).hexdigest()
-    with open(os.path.join(out_dir, "SHA256SUMS"), "w", encoding="utf-8") as f:
-        f.write(f"{cat_sha}  catalog.jsonl.gz\n{man_sha}  manifest.json\n")
+    _atomic_write_text(
+        os.path.join(out_dir, "SHA256SUMS"),
+        f"{cat_sha}  catalog.jsonl.gz\n{man_sha}  manifest.json\n",
+    )
 
-    return {"out_dir": out_dir, "exported_items": len(all_rows), "sha256": cat_sha}
+    elapsed = round(time.monotonic() - t0, 2)
+    if verbose:
+        _log("supabase-export", f"concluido itens={len(all_rows)} paginas={pages} elapsed={elapsed}s")
+    return {"out_dir": out_dir, "exported_items": len(all_rows), "pages": pages, "elapsed_sec": elapsed, "sha256": cat_sha}
 
 
 if __name__ == "__main__":
@@ -274,11 +432,20 @@ if __name__ == "__main__":
     sub = ap.add_subparsers(dest="cmd", required=True)
     p_push = sub.add_parser("push", help="Envia snapshot local ao Supabase (usa SUPABASE_URL e SUPABASE_SECRET_KEY)")
     p_push.add_argument("--snapshot-dir", required=True)
-    p_push.add_argument("--batch-size", type=int, default=200)
+    p_push.add_argument("--batch-size", type=int, default=100)
+    p_push.add_argument("--checkpoint-file", default=None)
+    p_push.add_argument("--max-retries", type=int, default=3)
+    p_push.add_argument("--timeout-sec", type=int, default=30)
+    p_push.add_argument("--max-seconds", type=float, default=0.0)
+    p_push.add_argument("--quiet", action="store_true")
 
     p_exp = sub.add_parser("export", help="Exporta snapshot read-only do Supabase (usa SUPABASE_URL e SUPABASE_PUBLISHABLE_KEY)")
     p_exp.add_argument("--out-dir", required=True)
     p_exp.add_argument("--page-size", type=int, default=500)
+    p_exp.add_argument("--max-pages", type=int, default=2000)
+    p_exp.add_argument("--max-retries", type=int, default=3)
+    p_exp.add_argument("--timeout-sec", type=int, default=30)
+    p_exp.add_argument("--quiet", action="store_true")
 
     args = ap.parse_args()
     url = os.environ.get("SUPABASE_URL", "").strip()
@@ -289,10 +456,25 @@ if __name__ == "__main__":
         key = os.environ.get("SUPABASE_SECRET_KEY", "").strip()
         if not key:
             raise SystemExit("Erro: defina SUPABASE_SECRET_KEY no ambiente local do worker.")
-        res = push_snapshot_to_supabase(args.snapshot_dir, SupabaseRestClient(url, key), args.batch_size)
+        client = SupabaseRestClient(url, key, timeout_sec=args.timeout_sec, max_retries=args.max_retries)
+        res = push_snapshot_to_supabase(
+            args.snapshot_dir,
+            client,
+            batch_size=args.batch_size,
+            checkpoint_file=args.checkpoint_file,
+            max_seconds=args.max_seconds,
+            verbose=not args.quiet,
+        )
     else:
         key = os.environ.get("SUPABASE_PUBLISHABLE_KEY", "").strip()
         if not key:
             raise SystemExit("Erro: defina SUPABASE_PUBLISHABLE_KEY no ambiente.")
-        res = export_snapshot_from_supabase(args.out_dir, SupabaseRestClient(url, key), args.page_size)
-    print(json.dumps(res, ensure_ascii=False, indent=2))
+        client = SupabaseRestClient(url, key, timeout_sec=args.timeout_sec, max_retries=args.max_retries)
+        res = export_snapshot_from_supabase(
+            args.out_dir,
+            client,
+            page_size=args.page_size,
+            max_pages=args.max_pages,
+            verbose=not args.quiet,
+        )
+    print(json.dumps(res, ensure_ascii=False, indent=2), flush=True)
