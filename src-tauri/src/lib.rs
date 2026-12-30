@@ -1,4 +1,5 @@
 pub mod catalog;
+pub mod full_catalog;
 pub mod hooks;
 pub mod packager;
 pub mod queue;
@@ -243,6 +244,40 @@ pub fn validate_external_url(raw: &str) -> Result<String, String> {
     Ok(url.to_string())
 }
 
+fn full_catalog_cache_dir() -> PathBuf {
+    cache_dir_with_legacy_fallback("full-catalog")
+}
+
+#[tauri::command]
+fn get_full_catalog_status() -> full_catalog::FullCatalogStatus {
+    full_catalog::get_status(&full_catalog_cache_dir())
+}
+
+#[tauri::command]
+fn download_full_catalog_release(release_url: Option<String>) -> Result<full_catalog::FullCatalogStatus, String> {
+    full_catalog::download_from_release(release_url.as_deref(), &full_catalog_cache_dir())
+}
+
+#[tauri::command]
+fn import_full_catalog_local(source_dir: String) -> Result<full_catalog::FullCatalogStatus, String> {
+    full_catalog::import_from_local_dir(std::path::Path::new(&source_dir), &full_catalog_cache_dir())
+}
+
+#[tauri::command]
+fn remove_full_catalog_cache() -> full_catalog::FullCatalogStatus {
+    full_catalog::remove_cache(&full_catalog_cache_dir())
+}
+
+#[tauri::command]
+fn query_full_catalog(query: full_catalog::FullCatalogQuery) -> full_catalog::FullCatalogPageResult {
+    full_catalog::query_paginated(&full_catalog_cache_dir(), &query)
+}
+
+#[tauri::command]
+fn get_full_catalog_item_detail(item_id: String) -> Result<serde_json::Value, String> {
+    full_catalog::get_item_detail(&full_catalog_cache_dir(), &item_id)
+}
+
 #[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
     let valid = validate_external_url(&url)?;
@@ -316,6 +351,12 @@ pub fn run() {
             queue_remove_item,
             queue_install_sandbox,
             queue_rollback_replaced,
+            get_full_catalog_status,
+            download_full_catalog_release,
+            import_full_catalog_local,
+            remove_full_catalog_cache,
+            query_full_catalog,
+            get_full_catalog_item_detail,
             open_external_url
         ])
         .run(tauri::generate_context!())
