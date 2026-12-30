@@ -87,6 +87,82 @@ class TestSupabaseSyncAndRls(unittest.TestCase):
         self.assertNotRegex(rls_sql, r"for\s+(insert|update|delete|all)\s+to\s+anon")
         self.assertIn("revoke insert, update, delete, truncate on all tables in schema public from anon, authenticated;", rls_sql)
 
+    def test_push_checkpoint_resume_after_mid_failure_and_export_max_pages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cat_gz = os.path.join(tmp, "catalog.jsonl.gz")
+            entries = [
+                {
+                    "id": f"ck-{i}", "item_type": "skill", "tab": "skills", "data_origin": "real_github_verified",
+                    "name": f"skill-{i}", "creator": "org", "repo": "org/repo", "repo_url": "https://github.com/org/repo",
+                    "path": f"s{i}/SKILL.md", "description": "Valid public skill.",
+                    "short_desc_pt": "Desc PT", "short_desc_en": "Desc EN",
+                    "domain_category": "backend-api", "cli_compat": ["claude"], "compat_badges": ["CLAUDE"],
+                    "risk_flags": [], "quarantine_required": False,
+                    "score": {"composite": 75.0, "available_weight": 0.6, "total_weight": 1.0, "missing_signals_count": 1, "note": "ok", "components": []},
+                    "collected_at": "2026-12-29", "content_sha256": f"h{i}",
+                }
+                for i in range(6)
+            ]
+            with gzip.open(cat_gz, "wt", encoding="utf-8") as gz:
+                for e in entries:
+                    gz.write(json.dumps(e) + "\n")
+            with open(cat_gz, "rb") as fh:
+                sha = hashlib.sha256(fh.read()).hexdigest()
+            with open(os.path.join(tmp, "manifest.json"), "w", encoding="utf-8") as f:
+                json.dump({"catalog_file": "catalog.jsonl.gz", "sha256": sha}, f)
+
+            ckpt = os.path.join(tmp, "push-checkpoint.json")
+
+            class FlakyPushClient(FakeSupabaseClient):
+                def __init__(self):
+                    super().__init__(pages=entries)
+                    self.item_batches = 0
+
+                def upsert_batch(self, table, rows, on_conflict=None):
+                    if table == "catalog_items":
+                        self.item_batches += 1
+                        if self.item_batches == 2:
+                            raise RuntimeError("simulado HTTP 503 no lote 2")
+                    return super().upsert_batch(table, rows, on_conflict)
+
+            flaky = FlakyPushClient()
+            with self.assertRaises(RuntimeError):
+                ss.push_snapshot_to_supabase(tmp, flaky, batch_size=2, checkpoint_file=ckpt, verbose=False)
+            # Lote 1 (2 itens) foi salvo no checkpoint
+            self.assertTrue(os.path.isfile(ckpt))
+            with open(ckpt, encoding="utf-8") as f:
+                ck_data = json.load(f)
+            self.assertEqual(ck_data["committed_items"], 2)
+
+            # Retomada pula os 2 primeiros e envia apenas os 4 restantes, removendo checkpoint ao concluir
+            ok_client = FakeSupabaseClient(pages=entries)
+            res = ss.push_snapshot_to_supabase(tmp, ok_client, batch_size=2, checkpoint_file=ckpt, verbose=False)
+            self.assertEqual(res["resumed_from"], 2)
+            self.assertEqual(res["upserted"]["items"], 4)
+            self.assertFalse(os.path.exists(ckpt))
+
+            # Trava max_pages protege contra loop infinito no export
+            with self.assertRaises(RuntimeError):
+                ss.export_snapshot_from_supabase(os.path.join(tmp, "exp_fail"), ok_client, page_size=2, max_pages=2, verbose=False)
+
+    def test_rest_client_bounded_retry_and_no_retry_on_401(self):
+        import urllib.error
+        from unittest import mock
+
+        cli = ss.SupabaseRestClient("https://example.supabase.co", "sb_publishable_test", timeout_sec=5, max_retries=2, backoff_base_sec=0.0)
+
+        # HTTP 401 falha imediatamente sem retry
+        with mock.patch("urllib.request.urlopen", side_effect=urllib.error.HTTPError("https://x", 401, "Unauthorized", {}, None)) as m_open:
+            with self.assertRaises(RuntimeError):
+                cli.fetch_page("public_catalog_feed")
+            self.assertEqual(m_open.call_count, 1)
+
+        # HTTP 503 tenta 1 + max_retries (total 3) e depois falha limpo (nunca loop infinito)
+        with mock.patch("urllib.request.urlopen", side_effect=urllib.error.HTTPError("https://x", 503, "Unavailable", {}, None)) as m_open:
+            with self.assertRaises(RuntimeError):
+                cli.fetch_page("public_catalog_feed")
+            self.assertEqual(m_open.call_count, 3)
+
 
 if __name__ == "__main__":
     unittest.main()

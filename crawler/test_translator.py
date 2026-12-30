@@ -64,6 +64,54 @@ class TestCatalogTranslator(unittest.TestCase):
             self.assertEqual(items3[0]["translation_status"], "fallback_original_en")
             self.assertEqual(items3[0]["short_desc_pt"], "Inspect Kubernetes pods.")
 
+    def test_budget_max_new_checkpoint_and_batch_error_recovery(self):
+        with tempfile.TemporaryDirectory() as td:
+            cpath = os.path.join(td, "cache.json")
+            cache = tr.TranslationCache(cpath)
+            calls = []
+
+            def flaky_batch(batch):
+                calls.append(list(batch))
+                if len(calls) == 2:
+                    raise RuntimeError("simulado OOM no lote 2")
+                return [s.replace("Check", "Verifique") for s in batch]
+
+            items = [
+                {"id": f"i{i}", "short_desc_en": f"Check container {i} safely.", "short_desc_pt": f"Check container {i} safely."}
+                for i in range(6)
+            ]
+            # Lote 1 traduz 2 itens e salva checkpoint; lote 2 falha -> itens restantes viram fallback honesto sem perder lote 1
+            st = tr.translate_items_en_to_pt(
+                items,
+                cache=cache,
+                translate_fn=flaky_batch,
+                batch_size=2,
+                checkpoint_every=2,
+            )
+            self.assertEqual(st["translated_new"], 2)
+            self.assertEqual(st["batch_errors"], 1)
+            self.assertEqual(st["deferred_budget"], 4)
+            self.assertGreaterEqual(st["checkpoints_saved"], 1)
+            self.assertTrue(os.path.isfile(cpath))
+
+            # Retomada com max_new=2 reaproveita 2 do cache, traduz 2 novos e adia 2 com fallback
+            cache2 = tr.TranslationCache(cpath)
+            items2 = [
+                {"id": f"i{i}", "short_desc_en": f"Check container {i} safely.", "short_desc_pt": f"Check container {i} safely."}
+                for i in range(6)
+            ]
+            st2 = tr.translate_items_en_to_pt(
+                items2,
+                cache=cache2,
+                translate_fn=lambda b: [s.replace("Check", "Verifique") for s in b],
+                batch_size=2,
+                max_new=2,
+                checkpoint_every=2,
+            )
+            self.assertEqual(st2["cache_hits"], 2)
+            self.assertEqual(st2["translated_new"], 2)
+            self.assertEqual(st2["deferred_budget"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()
