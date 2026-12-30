@@ -15,7 +15,7 @@ Primeira release pública alpha do **Skillupe** para Linux (`x86_64`, `.AppImage
 
 ## Artefatos e Checksums (`SHA256SUMS`)
 ```text
-031869e08368bf1a1667039571afbfdeb767e0551a98dc5f9b449f5494bc5b96  Skillupe_0.1.0_amd64.AppImage
+a6e27de82b8ff18b7b688cfed336ae7e855d77bfb1ba129fdac0eb25b079d0f9  Skillupe_0.1.0_amd64.AppImage
 5b80ea159eb8150b7df72aa7123720e02125ccebe342fea12e330325b6128122  catalog-full.jsonl.gz
 ```
 Verifique antes de executar:
