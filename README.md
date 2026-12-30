@@ -37,7 +37,7 @@ A coleta multi-camada sobre `1.199` de `1.200` repositórios públicos candidato
    - Inclui `100%` dos `1.257` plugins, `100%` dos `100` mods, `100%` dos `333` conectores MCP e as `10.310` skills prioritárias por score auditável (incluindo `500` em quarentena).
    - Em `pt-BR`, `11.799` descrições já estão traduzidas (`5.323` cache hits + `6.476` novas via CTranslate2 + SentencePiece offline), `136` já eram em português e `65` ficam em fallback honesto para o original em inglês.
 2. **Catálogo completo como Asset da Release (`catalog-full.jsonl.gz`, `155.960` itens, `33,08 MB` gzip):**
-   - Preserva integralmente os `155.960` itens (`154.270` skills, `1.257` plugins, `100` mods, `333` conectores MCP, `40.471` forks exatos agrupados, `47.422` itens em grupos homônimos, `13.119` marcados para quarentena e `71.434` em `Não categorizado`), sem corte silencioso, com `manifest-full.json` e `SHA256SUMS`.
+   - Preserva integralmente os `155.960` itens (`154.270` skills, `1.257` plugins, `100` mods, `333` conectores MCP, `40.471` forks exatos agrupados, `47.422` itens em grupos homônimos, `13.119` marcados para quarentena e `38.367` em `Não categorizado` após a taxonomia `v2.1.0`), sem corte silencioso, com `manifest-full.json` e `SHA256SUMS`.
 3. **Banco Supabase público somente leitura + Worker contínuo em VM Azure:**
    - O app já vem pré-configurado somente com a URL pública e a `publishable key` com RLS somente leitura (`public_catalog_feed`). Nenhuma chave secreta entra no app, no repositório ou na release.
    - Um worker contínuo em VM Ubuntu (`B2ats v2` na Azure, scripts em `packaging/azure-worker/`) atualiza o catálogo diária e semanalmente, traduz descrições novas `en -> pt` com cache por hash SHA-256 e publica no Supabase.

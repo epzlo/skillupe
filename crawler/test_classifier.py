@@ -200,6 +200,55 @@ class TestClassifierV2(unittest.TestCase):
         self.assertIn("owner/repo", pt)
         self.assertIn("MIT", en)
 
+    def test_v21_real_patterns_and_honest_uncategorized(self):
+        # 1. Juridico alemao -> productivity-business (business-finance-legal)
+        r_law = cl.classify_catalog_item(
+            name="juristischer-argumentationskern",
+            description="Prueft Sachverhalt, Beweislast, Fristen und Rechtsweg fuer Fachanwalt.",
+            path="fachanwalt-insolvenz-sanierungsrecht/SKILL.md",
+        )
+        self.assertEqual(r_law["domain_category"], "productivity-business")
+
+        # 2. Edicao de imagem GIMP/Blender -> design-ui
+        r_gimp = cl.classify_catalog_item(
+            name="gimp-perspective-clone",
+            description="Adjust sampling scale in GIMP for photo-editing and retouching.",
+            path="skills/image/gimp/en/perspective-clone/SKILL.md",
+        )
+        self.assertEqual(r_gimp["domain_category"], "design-ui")
+
+        # 3. CI/CD CircleCI / ArgoCD -> devops-cloud
+        r_ci = cl.classify_catalog_item(
+            name="circleci-orb-validator",
+            description="Validate CircleCI pipelines and ArgoCD manifests.",
+            path="skills/circleci/SKILL.md",
+        )
+        self.assertEqual(r_ci["domain_category"], "devops-cloud")
+
+        # 4. Escrita/WPS Office CJK -> documentation
+        r_doc = cl.classify_catalog_item(
+            name="wps-office-writer-macro-recorder",
+            description="录制可重复的文字操作，文档写作与排版宏。",
+            path="skills/office/wps-office/zh-CN/writer-macro-recorder/SKILL.md",
+        )
+        self.assertEqual(r_doc["domain_category"], "documentation")
+
+        # 5. Benchmark sintetico sem evidencia real DEVE continuar em uncategorized
+        r_synth = cl.classify_catalog_item(
+            name="MX-mx02-h11",
+            description="Provisional Skill: Form Core with Joint Shaping.",
+            path="skills/14b skill/skillpyramid/boolean/MX02/pyramid/L0/h11/SKILL.md",
+        )
+        self.assertEqual(r_synth["domain_category"], "uncategorized")
+
+        # 6. Item domestico fora de software DEVE continuar em uncategorized
+        r_home = cl.classify_catalog_item(
+            name="hm-furniture-wobble",
+            description="Fix or do wobbly furniture at home safely.",
+            path="skills/hm-furniture-wobble/SKILL.md",
+        )
+        self.assertEqual(r_home["domain_category"], "uncategorized")
+
 
 if __name__ == "__main__":
     unittest.main()
