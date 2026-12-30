@@ -173,6 +173,26 @@ fn set_sandbox_network_mode(mode: String) -> updater::UpdaterOverview {
 }
 
 #[tauri::command]
+fn get_catalog_snapshot_meta() -> Result<snapshot::SnapshotMetaSummary, String> {
+    let cache = cache_dir_with_legacy_fallback("snapshot");
+    snapshot::load_snapshot_meta_smart(&cache)
+}
+
+#[tauri::command]
+fn query_bundled_catalog(query: full_catalog::FullCatalogQuery) -> full_catalog::FullCatalogPageResult {
+    let inv = scanner::scan_default_inventory();
+    let cache = cache_dir_with_legacy_fallback("snapshot");
+    snapshot::query_bundled_catalog(&cache, &inv.entries, &query)
+}
+
+#[tauri::command]
+fn get_bundled_catalog_item_detail(item_id: String) -> Result<catalog::CatalogItem, String> {
+    let inv = scanner::scan_default_inventory();
+    let cache = cache_dir_with_legacy_fallback("snapshot");
+    snapshot::get_bundled_item_detail(&cache, &inv.entries, &item_id)
+}
+
+#[tauri::command]
 fn get_catalog_snapshot() -> Result<snapshot::LoadedSnapshot, String> {
     let inv = scanner::scan_default_inventory();
     let cache = cache_dir_with_legacy_fallback("snapshot");
@@ -202,10 +222,14 @@ fn save_supabase_sync_config(config: supabase_client::SupabaseSyncConfig) -> Res
 
 #[tauri::command]
 fn trigger_supabase_sync() -> supabase_client::SyncResult {
-    supabase_client::trigger_incremental_sync(
+    let res = supabase_client::trigger_incremental_sync(
         &cache_dir_with_legacy_fallback("sync-store"),
         &cache_dir_with_legacy_fallback("snapshot"),
-    )
+    );
+    if res.ok {
+        snapshot::invalidate_bundled_index();
+    }
+    res
 }
 
 #[tauri::command]
@@ -341,6 +365,9 @@ pub fn run() {
             ignore_sandbox_version,
             rollback_sandbox_skill,
             set_sandbox_network_mode,
+            get_catalog_snapshot_meta,
+            query_bundled_catalog,
+            get_bundled_catalog_item_detail,
             get_catalog_snapshot,
             get_stage4_catalog,
             get_supabase_sync_config,
