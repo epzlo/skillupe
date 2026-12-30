@@ -52,9 +52,9 @@ Technical details: [docs/CATALOG_DELIVERY.md](docs/CATALOG_DELIVERY.md) and [doc
    ```bash
    sha256sum -c SHA256SUMS --ignore-missing
    ```
-   Official `v0.1.0-alpha` checksum (`82.66 MiB` / `83 MB`):
+   Official `v0.1.0-alpha` checksum (`82.67 MiB` / `83 MB`):
    ```text
-   031869e08368bf1a1667039571afbfdeb767e0551a98dc5f9b449f5494bc5b96  Skillupe_0.1.0_amd64.AppImage
+   a6e27de82b8ff18b7b688cfed336ae7e855d77bfb1ba129fdac0eb25b079d0f9  Skillupe_0.1.0_amd64.AppImage
    ```
 3. Make executable and launch:
    ```bash
